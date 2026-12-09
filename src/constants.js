@@ -10,7 +10,7 @@ export const TEXT_SEL = '[data-testid="tweetText"]';
 export const BIO_SEL = '[data-testid="UserDescription"]';
 export const HOVER_SEL = ':is([data-testid="HoverCard"], [data-testid="hoverCardParent"])';
 export const CELL_SEL = '[data-testid="UserCell"]';
-export const OWN_SEL = '.xt-box, .xt-overlay, .xt-toast-host, .xt-expand-btn';
+export const OWN_SEL = '.xt-box, .xt-overlay, .xt-toast-host, .xt-expand-btn, .xt-orig-mirror';
 export const EASE = 'cubic-bezier(.22, 1, .36, 1)';
 export const CLAMP_HEIGHT = 220;
 

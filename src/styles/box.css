@@ -42,13 +42,30 @@
     --xt-dialog-shadow: rgba(255, 255, 255, .2) 0px 0px 15px, rgba(255, 255, 255, .15) 0px 0px 3px 1px;
 }
 
-/* 替换模式下隐藏原推文 */
+/* 替换模式下隐藏原推文，接管引用帖单向译文时隐藏官方替换节点 */
 [data-testid="tweetText"][data-xt-view="translation"],
 [data-testid="UserDescription"][data-xt-view="translation"],
 :is([data-testid="HoverCard"], [data-testid="hoverCardParent"]) div[data-xt-view="translation"],
 [data-testid="tweetText"][data-xt-view="translation"] ~ [data-testid="tweet-text-show-more-link"],
 [data-xt-orig-hidden="1"],
+:root[data-xt-takeover="on"] [data-xt-native-replaced="1"],
+:root[data-xt-takeover="off"] .xt-orig-mirror,
+.xt-orig-mirror[data-xt-view="translation"],
 .xt-preview-orig[data-xt-view="translation"] { display: none !important; }
+
+.xt-orig-mirror {
+    font-size: var(--xt-fs, 15px);
+    line-height: 1.45;
+    font-weight: var(--xt-fw, 400);
+    font-family: var(--xt-ff, TwitterChirp, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif);
+    color: rgb(var(--xt-fg-rgb));
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    text-align: left;
+    user-select: text;
+    -webkit-user-select: text;
+}
 
 /* 长推文 / 长译文过长时的折叠与平滑渐变遮罩 */
 .xt-clamped {

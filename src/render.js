@@ -123,6 +123,34 @@ export function renderFormattedText(text) {
     return nodes;
 }
 
+export function mountOriginalMirror(el, origText, origLang) {
+    if (!el || !el.isConnected || !origText) return null;
+    removeOriginalMirror(el);
+    const cs = getComputedStyle(el);
+    const mirror = h('div', {
+        class: 'xt-orig-mirror',
+        dir: 'auto',
+        lang: origLang || el.getAttribute('lang') || null,
+        onClick: (e) => { if (window.getSelection?.()?.toString()) e.stopPropagation(); },
+    }, ...renderFormattedText(origText));
+    if (cs.fontSize) mirror.style.setProperty('--xt-fs', cs.fontSize);
+    if (cs.fontWeight) mirror.style.setProperty('--xt-fw', cs.fontWeight);
+    if (cs.fontFamily) mirror.style.setProperty('--xt-ff', cs.fontFamily);
+    el.setAttribute('data-xt-native-replaced', '1');
+    el._xtMirror = mirror;
+    el.after(mirror);
+    return mirror;
+}
+
+export function removeOriginalMirror(el) {
+    if (!el) return;
+    if (el._xtMirror) {
+        el._xtMirror.remove();
+        el._xtMirror = null;
+    }
+    el.removeAttribute('data-xt-native-replaced');
+}
+
 export function restoreHiddenShowMore(box) {
     if (!box?._hiddenShowMore) return;
     for (const node of box._hiddenShowMore) node.removeAttribute('data-xt-orig-hidden');
@@ -131,9 +159,10 @@ export function restoreHiddenShowMore(box) {
 
 export function applyView(box, el, view) {
     restoreHiddenShowMore(box);
+    const viewEl = el?._xtMirror || el;
     if (view) {
         box.dataset.view = view;
-        el.dataset.xtView = view;
+        if (viewEl) viewEl.dataset.xtView = view;
         if (view === 'translation' && el?.matches?.(TEXT_SEL) &&
             !el.nextElementSibling?.matches?.('[data-testid="tweet-text-show-more-link"]')) {
             const ctx = getTweetContext(el);
@@ -147,7 +176,7 @@ export function applyView(box, el, view) {
         }
     } else {
         delete box.dataset.view;
-        delete el.dataset.xtView;
+        if (viewEl) delete viewEl.dataset.xtView;
     }
 }
 
@@ -173,7 +202,7 @@ export function textElOfBox(box) {
     const mapped = box && boxTextMap.get(box);
     if (mapped && mapped.isConnected) return mapped;
     let p = box?.previousElementSibling || null;
-    while (p && p.matches?.('[data-testid="tweet-text-show-more-link"]')) {
+    while (p && (p.matches?.('[data-testid="tweet-text-show-more-link"]') || p.classList?.contains('xt-orig-mirror'))) {
         p = p.previousElementSibling;
     }
     return p;
@@ -191,9 +220,10 @@ export function syncActiveBoxesMode(slot) {
 
 export function mountBox(el, id) {
     // 先完成全部样式与尺寸读取，再集中写入 DOM，避免读写交替引发强制回流
-    const cs = getComputedStyle(el);
+    const measureEl = el._xtMirror || el;
+    const cs = getComputedStyle(measureEl);
     const lh = parseFloat(cs.lineHeight) || 20;
-    const estLines = Math.max(1, Math.min(4, Math.round(el.offsetHeight / lh) || 2));
+    const estLines = Math.max(1, Math.min(4, Math.round(measureEl.offsetHeight / lh) || 2));
     const next = el.nextElementSibling;
     const showMore = next?.matches?.('[data-testid="tweet-text-show-more-link"]') ? next : null;
 
@@ -214,7 +244,9 @@ export function mountBox(el, id) {
     box._estLines = estLines;
     boxTextMap.set(box, el);
 
-    if (showMore) {
+    if (el._xtMirror && el._xtMirror.isConnected) {
+        el._xtMirror.after(box);
+    } else if (showMore) {
         showMore.after(box);
     } else {
         el.after(box);
@@ -226,6 +258,7 @@ export function mountBox(el, id) {
 export function resetEl(el) {
     const b = boxOf(el);
     if (b) { restoreHiddenShowMore(b); b.remove(); }
+    removeOriginalMirror(el);
     el._xtJob = 0;
     el._xtRetry = 0;
     el.classList.remove('xt-clamped');
@@ -370,7 +403,7 @@ export function renderResult(box, el, result, retry, opts = {}) {
         copyBtn.addEventListener('click', async (e) => {
             e.preventDefault();
             e.stopPropagation();
-            const text = e.shiftKey ? `${(el.textContent || '').trim()}\n\n${result.translation}` : result.translation;
+            const text = e.shiftKey ? `${((el._xtMirror || el).textContent || '').trim()}\n\n${result.translation}` : result.translation;
             if (!(await copyText(text))) { showToast('复制失败，请检查浏览器剪贴板权限', 'warn'); return; }
             copyBtn.classList.add('xt-ok');
             copyBtn.replaceChildren(icon('check', 13));
@@ -431,8 +464,9 @@ export function renderResult(box, el, result, retry, opts = {}) {
         tabs.style.setProperty('--xt-i', Math.max(0, TAB_VIEWS.indexOf(view)));
         tabBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.value === view)));
         // 原文从「隐藏」切回显示时淡入 (全动画附带轻微位移，中等仅淡入)
-        if (animate && prev === 'translation' && view !== 'translation' && motionOn() && typeof el.animate === 'function') {
-            el.animate(
+        const viewEl = el._xtMirror || el;
+        if (animate && prev === 'translation' && view !== 'translation' && motionOn() && typeof viewEl.animate === 'function') {
+            viewEl.animate(
                 motionFull()
                     ? [{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }]
                     : [{ opacity: 0 }, { opacity: 1 }],

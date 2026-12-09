@@ -47,7 +47,7 @@ export const setAutoChangeHandler = (fn) => { onAutoChangeFn = fn; };
 /* =====================================================================
  * 9. 翻译主流程 (推文与简介共用同一条任务管线)
  * ===================================================================== */
-const normText = (s) => (s || '').replace(/\s+/g, '').toLowerCase();
+export const normText = (s) => (s || '').replace(/\s+/g, '').toLowerCase();
 
 export function isSameLanguageResult(result, original) {
     const s = baseLang(result.sourceLanguage);
@@ -128,7 +128,7 @@ export async function runJob(el, job, force) {
     }
 }
 
-export async function translateTweet(el, { force = false, auto = false } = {}) {
+export async function translateTweet(el, { force = false, auto = false, tweetId: explicitId = null } = {}) {
     const status = el.dataset.xtStatus;
     if (status === 'translating') return;
     if (!force && (status === 'translated' || status === 'skipped')) return;
@@ -153,7 +153,7 @@ export async function translateTweet(el, { force = false, auto = false } = {}) {
         }
     }
 
-    const tweetId = findTweetId(el);
+    const tweetId = explicitId || findTweetId(el);
     if (!tweetId) return;
     // 节点被复用给了另一条推文：先清理旧译文
     if (el.dataset.xtKey && el.dataset.xtKey !== tweetId) resetEl(el);

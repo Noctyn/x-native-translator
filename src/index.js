@@ -1,6 +1,7 @@
 import { BIO_SEL, CFG_KEY, HOVER_SEL, OWN_SEL, rootEl, TEXT_SEL, VERSION } from './constants.js';
 import { config, sanitize } from './config.js';
-import { isDetailPage, isEditable } from './dom.js';
+import { debounce, isDetailPage, isEditable } from './dom.js';
+import { installOrigCapture } from './origStore.js';
 import { observeTheme, refreshTheme, syncRootAttrs } from './theme.js';
 import { injectStyles } from './styles/index.js';
 import { showToast } from './toast.js';
@@ -34,7 +35,15 @@ import {
     translateTweet,
     translateVisibleNow,
 } from './queue.js';
-import { isNavRestoring, setNavRestoring, takeoverAll, takeoverNativeTranslation } from './takeover.js';
+import {
+    cancelPendingTakeover,
+    enqueueTakeover,
+    isNavRestoring,
+    isScrolling,
+    setNavRestoring,
+    setScrolling,
+    takeoverAll,
+} from './takeover.js';
 import { cycleMotion, getPanel, openSettings, registerMenuCommands } from './panel.js';
 
 /* =====================================================================
@@ -117,7 +126,11 @@ function onMouseMove(e) {
     }
 }
 
-let scrollTakeoverTimer = 0;
+const onScrollSettled = debounce(() => {
+    setScrolling(false);
+    if (config.takeoverNative && !isNavRestoring()) takeoverAll(false);
+}, 150);
+
 function onScroll(e) {
     if (e?.target && e.target !== document && e.target !== document.documentElement &&
         e.target !== document.body && e.target.closest?.('.xt-overlay')) {
@@ -126,14 +139,9 @@ function onScroll(e) {
     movedSinceScroll = false;
     clearTimeout(hoverTimer);
     hoverTimer = null;
-    if (config.takeoverNative && !isDetailPage()) {
-        if (!scrollTakeoverTimer) {
-            scrollTakeoverTimer = setTimeout(() => {
-                scrollTakeoverTimer = 0;
-                takeoverAll(false); // 滚动中使用非强制扫描，不绕过 takeoverSig 缓存
-            }, 200);
-        }
-    }
+    setScrolling(true);
+    cancelPendingTakeover();
+    onScrollSettled();
 }
 
 function onMouseOut(e) {
@@ -259,7 +267,7 @@ function flushMutations() {
             }
         }
     }
-    articles.forEach((a) => takeoverNativeTranslation(a));
+    if (config.takeoverNative && !isScrolling() && articles.size) enqueueTakeover(articles);
     if (needBio) scanBioElements();
 }
 
@@ -299,6 +307,10 @@ function init() {
     document.addEventListener('mouseout', onMouseOut, { passive: true });
     document.addEventListener('mousemove', onMouseMove, { passive: true });
     document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    window.addEventListener('scrollend', () => {
+        setScrolling(false);
+        if (config.takeoverNative && !isNavRestoring()) takeoverAll(false);
+    }, { passive: true });
     document.addEventListener('keydown', onKeyDown);
     document.addEventListener('click', onNativeClick, true);
     // 用户点击推特原生的「显示更多」展开原推文时，联动将对应的译文卡片也全部展开，不进行折叠
@@ -328,6 +340,7 @@ function init() {
     window.addEventListener('popstate', () => {
         if (isDetailPage()) return;
         setNavRestoring(true);
+        cancelPendingTakeover();
         clearAutoQueueForNav();
         clearTimeout(navRestoreTimer);
         navRestoreTimer = setTimeout(() => {
@@ -351,6 +364,7 @@ function bootstrap() {
     if (!rootEl || rootEl.hasAttribute('data-xt-loaded')) return;
     rootEl.setAttribute('data-xt-loaded', VERSION);
 
+    installOrigCapture();
     setSettingsOpener(openSettings);
     setAutoChangeHandler(() => getPanel()?.syncDeps?.());
     registerMenuCommands();

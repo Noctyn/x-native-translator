@@ -12,6 +12,14 @@ import { computeAccentContrast } from '../src/theme.js';
 import { cleanText, isAlreadyTarget, isTextChinese, scriptMatchesTarget } from '../src/tweet.js';
 import { cache, cacheSet, clearCaches, isCacheDirty, packCacheVal, unpackCacheVal, validCacheItem } from '../src/cache.js';
 import { getRateLimitStreak, recordRateLimitHit, resetRateLimitStreak } from '../src/api.js';
+import {
+    clearOrigStore,
+    decodeHtmlEntities,
+    extractDisplayText,
+    getOriginalById,
+    getQuotedOriginalByParentId,
+    ingestGraphqlText,
+} from '../src/origStore.js';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -128,6 +136,75 @@ test('rate limit streak increments and resets cleanly', () => {
     assert.equal(getRateLimitStreak(), 0);
 });
 
+test('origStore decodes entities, slices display_text_range, and recovers quoted tweets from GraphQL', () => {
+    clearOrigStore();
+    assert.equal(decodeHtmlEntities('A &amp; B &lt;tag&gt; &quot;hi&quot; &#39;ok&#x27;'), 'A & B <tag> "hi" \'ok\'');
+
+    // Surrogate pair emoji + display_text_range
+    const emojiTweet = {
+        rest_id: '100',
+        legacy: {
+            full_text: '@user 🚀Hello world &amp; friends https://t.co/xyz',
+            display_text_range: [6, 33],
+            lang: 'en',
+        },
+    };
+    assert.equal(extractDisplayText(emojiTweet), '🚀Hello world & friends');
+
+    // note_tweet overrides truncated legacy full_text
+    const noteTweet = {
+        rest_id: '101',
+        note_tweet: { note_tweet_results: { result: { text: 'Full long note text &amp; more' } } },
+        legacy: { full_text: 'Truncated...', lang: 'en' },
+    };
+    assert.equal(extractDisplayText(noteTweet), 'Full long note text & more');
+
+    // Mock HomeTimeline GraphQL payload with TweetWithVisibilityResults quoted tweet
+    const timelineJson = JSON.stringify({
+        data: {
+            home: {
+                home_timeline_urt: {
+                    instructions: [{
+                        entries: [{
+                            content: {
+                                itemContent: {
+                                    tweet_results: {
+                                        result: {
+                                            rest_id: '2001',
+                                            legacy: { full_text: 'Main tweet text', lang: 'en' },
+                                            quoted_status_result: {
+                                                result: {
+                                                    __typename: 'TweetWithVisibilityResults',
+                                                    tweet: {
+                                                        rest_id: '3001',
+                                                        legacy: {
+                                                            full_text: 'Quoted foreign text &amp; link https://t.co/abc',
+                                                            display_text_range: [0, 30],
+                                                            lang: 'en',
+                                                        },
+                                                    },
+                                                },
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                        }],
+                    }],
+                },
+            },
+        },
+    });
+
+    const n = ingestGraphqlText(timelineJson);
+    assert.equal(n, 2);
+    assert.equal(getOriginalById('2001')?.text, 'Main tweet text');
+    assert.equal(getOriginalById('3001')?.text, 'Quoted foreign text & link');
+    assert.equal(getQuotedOriginalByParentId('2001')?.text, 'Quoted foreign text & link');
+    assert.equal(getQuotedOriginalByParentId('2001')?.lang, 'en');
+    clearOrigStore();
+});
+
 test('built userscript bundle has valid header, CSS braces, and passes VM smoke test', () => {
     const bundlePath = path.join(rootDir, 'x-native-translator.user.js');
     const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
@@ -135,6 +212,7 @@ test('built userscript bundle has valid header, CSS braces, and passes VM smoke 
 
     assert.equal(code.startsWith('// ==UserScript=='), true, 'Bundle must start with UserScript header');
     assert.match(code, new RegExp(`// @version\\s+${pkg.version.replace(/\./g, '\\.')}\\b`));
+    assert.match(code, /\/\/ @grant\s+unsafeWindow\b/);
 
     // Verify VM execution with mocked DOM
     const mockStore = new Map();

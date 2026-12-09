@@ -2,11 +2,14 @@ import { TEXT_SEL } from './constants.js';
 import { config } from './config.js';
 import { isDetailPage } from './dom.js';
 import { getTranslation, makeResult, resolveTargetLang } from './api.js';
+import { getOriginalById, getQuotedOriginalByParentId, readOriginalFromFiber } from './origStore.js';
 import {
     boxOf,
     expandIfTruncated,
+    findMainTweetId,
     findTextElForBar,
     findTweetId,
+    getTweetContext,
     hideNativeTranslateBar,
     isAlreadyTarget,
     isNativeHeaderBar,
@@ -19,8 +22,8 @@ import {
     SHOW_MORE_RE,
     unmarkNative,
 } from './tweet.js';
-import { animateIn, mountBox, renderResult } from './render.js';
-import { pauseQueue, translateTweet } from './queue.js';
+import { animateIn, mountBox, mountOriginalMirror, renderResult } from './render.js';
+import { normText, pauseQueue, translateTweet } from './queue.js';
 
 // 已扫描过的 article 及其文本长度签名：内容没变化就不重复深扫，时间线滚动更省电
 const takeoverSig = new WeakMap();
@@ -28,6 +31,58 @@ const takeoverSig = new WeakMap();
 let navRestoring = false;
 export const isNavRestoring = () => navRestoring;
 export const setNavRestoring = (v) => { navRestoring = !!v; };
+
+let scrolling = false;
+export const isScrolling = () => scrolling;
+export const setScrolling = (v) => { scrolling = !!v; };
+
+const takeoverQueue = new Set();
+let takeoverRaf = 0;
+
+export function cancelPendingTakeover() {
+    takeoverQueue.clear();
+    if (takeoverRaf) {
+        cancelAnimationFrame(takeoverRaf);
+        takeoverRaf = 0;
+    }
+}
+
+function drainTakeover() {
+    takeoverRaf = 0;
+    if (!config.takeoverNative || scrolling || navRestoring) return;
+    let n = 0;
+    for (const a of takeoverQueue) {
+        takeoverQueue.delete(a);
+        if (!a.isConnected) continue;
+        takeoverNativeTranslation(a, false);
+        if (++n >= 2) break;
+    }
+    if (takeoverQueue.size) takeoverRaf = requestAnimationFrame(drainTakeover);
+}
+
+export function enqueueTakeover(articles) {
+    if (!config.takeoverNative || scrolling || navRestoring) return;
+    for (const a of articles) {
+        if (a?.isConnected) takeoverQueue.add(a);
+    }
+    if (takeoverQueue.size && !takeoverRaf) {
+        takeoverRaf = requestAnimationFrame(drainTakeover);
+    }
+}
+
+function resolveOriginalForEl(tweetTextEl, article) {
+    const id = findTweetId(tweetTextEl);
+    if (id) {
+        const hit = getOriginalById(id);
+        if (hit) return hit;
+    }
+    if (getTweetContext(tweetTextEl)?.isQuote) {
+        const mainId = findMainTweetId(article);
+        const qHit = getQuotedOriginalByParentId(mainId);
+        if (qHit) return qHit;
+    }
+    return readOriginalFromFiber(tweetTextEl);
+}
 
 // 在视口上方挂载卡片时补偿滚动距离，避免撑开高度推动下方可见内容导致页面弹跳
 function withScrollComp(article, fn) {
@@ -43,17 +98,18 @@ function withScrollComp(article, fn) {
     return res;
 }
 
-function mountTakenOverBox(tweetTextEl, translatedText, srcName) {
+function mountTakenOverBox(tweetTextEl, translatedText, srcName, overrideId = null) {
     if (!tweetTextEl || !tweetTextEl.isConnected || tweetTextEl.dataset.xtStatus === 'translated' || boxOf(tweetTextEl)) return;
     tweetTextEl.dataset.xtStatus = 'translated';
-    if (config.autoExpand || isDetailPage()) {
+    // 仅详情页在接管前自动展开长帖，避免时间线接管导致高度突然剧增
+    if (isDetailPage() && config.autoExpand) {
         delete tweetTextEl.dataset.xtExpanded;
         expandIfTruncated(tweetTextEl);
     }
-    const tweetId = findTweetId(tweetTextEl);
+    const tweetId = overrideId || findTweetId(tweetTextEl);
     tweetTextEl.dataset.xtKey = tweetId || '';
     const box = mountBox(tweetTextEl, tweetId || 'native-' + Math.random().toString(36).slice(2));
-    const retry = () => translateTweet(tweetTextEl, { force: true });
+    const retry = () => translateTweet(tweetTextEl, { force: true, tweetId });
     renderResult(box, tweetTextEl, makeResult(translatedText, resolveTargetLang(), 'Grok', { localizedSourceLanguage: srcName }), retry);
     animateIn(box);
     return box;
@@ -63,13 +119,13 @@ function mountTakenOverBox(tweetTextEl, translatedText, srcName) {
 const looksTruncated = (t) => /(…|\.{3})\s*$/.test(t || '');
 
 // 后台静默拉取长帖完整翻译并就地刷新。走统一缓存 / 并发去重 / 限流暂停，不绕开队列规则
-function completeTruncatedTranslation(box, el, shortText) {
-    const tweetId = findTweetId(el);
+function completeTruncatedTranslation(box, el, shortText, overrideId = null) {
+    const tweetId = overrideId || findTweetId(el);
     if (!box || !tweetId) return;
     getTranslation(tweetId, resolveTargetLang()).then((full) => {
         if (!box.isConnected || !el.isConnected) return;
         if (full?.translation && full.translation.length > shortText.length) {
-            renderResult(box, el, full, () => translateTweet(el, { force: true }));
+            renderResult(box, el, full, () => translateTweet(el, { force: true, tweetId }));
         }
     }).catch((err) => {
         if (err?.status === 429) pauseQueue(err.retryMs);
@@ -81,11 +137,12 @@ export function takeoverNativeTranslation(article, force = false) {
     if (!config.takeoverNative || !article?.isConnected) return;
     // 返回时间线过渡期间 (500ms 内) 暂停处理，让推特原生滚动还原 100% 顺滑着陆
     if (navRestoring && !force) return;
-    // 时间线页面中，若推文完全在视口上方 (bottom <= 0)，无论是否 force，绝对不主动接管撑高高度！
-    // 彻底杜绝视口上方任何推文被撑开高度导致滚动上下弹跳
+    // 时间线页面中：滚动中不打扰主线程；仅接管完整进入视口内的推文 (r.top >= -4 且 r.top < innerHeight)，
+    // 彻底杜绝视口上方或顶部跨界推文撑高导致当前阅读内容向下弹跳
     if (!isDetailPage()) {
+        if (scrolling && !force) return;
         const r = article.getBoundingClientRect();
-        if (r.bottom <= 0) return;
+        if (r.top < -4 || r.top >= window.innerHeight) return;
     }
     // 快速预检：若该推文内所有正文段落都已经处理过且没有未隐藏的官方栏，直接退出，不被自己的卡片反复触发深扫
     const hasUnprocessed = Array.from(article.querySelectorAll(TEXT_SEL)).some(
@@ -113,12 +170,33 @@ export function takeoverNativeTranslation(article, force = false) {
         const origBtn = bar.querySelector('button') ||
             Array.from(bar.parentElement?.querySelectorAll('button') || []).find((b) => NATIVE_ORIG_BTN_RE.test((b.textContent || '').trim()));
 
-        // 没有官方「显示原文」按钮且文本本身已是目标语言 (如单向被翻译且无原文还原按钮的引用帖)：
-        // 此时由于没有原文可供对照，不能接管；同时必须保留推特原生的「翻译自 xx」提示，绝不能误隐藏！
-        if (!origBtn && (shouldSkip(tweetTextEl) || isAlreadyTarget(tweetTextEl, translatedText, resolveTargetLang()))) {
-            tweetTextEl.dataset.xtStatus = 'skipped';
-            unmarkNative(bar);
-            continue;
+        if (!origBtn) {
+            // 引用帖单向替换无「显示原文」按钮：从 GraphQL 旁路缓存 / Fiber 无损恢复外语原文
+            const orig = resolveOriginalForEl(tweetTextEl, article);
+            if (orig && orig.text && normText(orig.text) !== normText(translatedText)) {
+                markNative(bar);
+                const langSpan = bar.querySelector('span');
+                const headerText = (langSpan ? langSpan.textContent : bar.textContent || '')
+                    .replace(/显示原文|顯示原文|Show original|原文を表示/g, '')
+                    .trim();
+                const m = headerText.match(NATIVE_HEADER_RE);
+                const srcName = m && m[1] ? m[1].trim() : langName(orig.lang || tweetTextEl.getAttribute('lang'));
+                const realId = orig.id || findTweetId(tweetTextEl);
+                const box = withScrollComp(article, () => {
+                    mountOriginalMirror(tweetTextEl, orig.text, orig.lang);
+                    return mountTakenOverBox(tweetTextEl, translatedText, srcName, realId);
+                });
+                if (box && looksTruncated(translatedText)) {
+                    completeTruncatedTranslation(box, tweetTextEl, translatedText, realId);
+                }
+                continue;
+            }
+            // 未能找回原文且文本本身已是目标语言：保持跳过并保留推特原生「翻译自 xx」提示
+            if (shouldSkip(tweetTextEl) || isAlreadyTarget(tweetTextEl, translatedText, resolveTargetLang())) {
+                tweetTextEl.dataset.xtStatus = 'skipped';
+                unmarkNative(bar);
+                continue;
+            }
         }
 
         markNative(bar);
@@ -141,7 +219,7 @@ export function takeoverNativeTranslation(article, force = false) {
                 const target = tweetTextEl.isConnected ? tweetTextEl : article.querySelectorAll(TEXT_SEL)[index];
                 if (target && !boxOf(target)) {
                     let wasTruncated = hadShowMore;
-                    if (config.autoExpand || isDetailPage()) {
+                    if (isDetailPage() && config.autoExpand) {
                         delete target.dataset.xtExpanded;
                         expandIfTruncated(target);
                         if (target.dataset.xtExpanded) wasTruncated = true;
@@ -164,4 +242,12 @@ export function takeoverNativeTranslation(article, force = false) {
     }
 }
 
-export const takeoverAll = (force = false) => document.querySelectorAll('article').forEach((a) => takeoverNativeTranslation(a, force));
+export const takeoverAll = (force = false) => {
+    const list = document.querySelectorAll('article');
+    if (force) {
+        cancelPendingTakeover();
+        list.forEach((a) => takeoverNativeTranslation(a, true));
+    } else {
+        enqueueTakeover(list);
+    }
+};

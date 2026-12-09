@@ -90,6 +90,26 @@ export const idFromHref = (a) => {
     return href?.match(/\/status\/(\d+)/)?.[1] || null;
 };
 
+export function findMainTweetId(article) {
+    if (!article) return null;
+    const timeLink = Array.from(article.querySelectorAll('time'))
+        .map((t) => t.closest('a'))
+        .find((a) => a && !inQuoteBox(a, article));
+    const fromTime = idFromHref(timeLink);
+    if (fromTime) return fromTime;
+
+    const pageId = idFromHref(location.pathname);
+    if (pageId) return pageId;
+
+    for (const a of article.querySelectorAll('a[href*="/status/"]')) {
+        if (!inQuoteBox(a, article)) {
+            const id = idFromHref(a);
+            if (id) return id;
+        }
+    }
+    return null;
+}
+
 export function findTweetId(el) {
     const ctx = getTweetContext(el);
     if (!ctx) return null;
@@ -100,22 +120,7 @@ export function findTweetId(el) {
         return idFromHref(a) || idFromHref(ctx.box) || null;
     }
 
-    const timeLink = Array.from(ctx.article.querySelectorAll('time'))
-        .map((t) => t.closest('a'))
-        .find((a) => a && !inQuoteBox(a, ctx.article));
-    const fromTime = idFromHref(timeLink);
-    if (fromTime) return fromTime;
-
-    const pageId = idFromHref(location.pathname);
-    if (pageId) return pageId;
-
-    for (const a of ctx.article.querySelectorAll('a[href*="/status/"]')) {
-        if (!inQuoteBox(a, ctx.article)) {
-            const id = idFromHref(a);
-            if (id) return id;
-        }
-    }
-    return null;
+    return findMainTweetId(ctx.article);
 }
 
 export const NO_LANG = new Set(['', 'und', 'qam', 'qct', 'qht', 'qme', 'qst', 'zxx']);
