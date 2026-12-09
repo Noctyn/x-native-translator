@@ -1,0 +1,21 @@
+// ==UserScript==
+// @name         Twitter/X 原生翻译 (悬停 / 自动 Grok AI 翻译)
+// @namespace    https://github.com/Noctyn/x-native-translator
+// @homepageURL  https://github.com/Noctyn/x-native-translator
+// @supportURL   https://github.com/Noctyn/x-native-translator/issues
+// @updateURL    https://raw.githubusercontent.com/Noctyn/x-native-translator/main/x-native-translator.user.js
+// @downloadURL  https://raw.githubusercontent.com/Noctyn/x-native-translator/main/x-native-translator.user.js
+// @version      {{VERSION}}
+// @description  悬停推文即刻调用 X 官方 Grok AI 翻译，并支持可选「自动翻译」；默认双语对照、极简竖线、全动画，零第三方 API Key，超快极简顺滑
+// @author       Noctyn
+// @license      MIT
+// @match        https://x.com/*
+// @match        https://twitter.com/*
+// @icon         https://x.com/favicon.ico
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_registerMenuCommand
+// @grant        GM_addValueChangeListener
+// @run-at       document-start
+// @noframes
+// ==/UserScript==

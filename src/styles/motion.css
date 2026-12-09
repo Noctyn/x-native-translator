@@ -1,0 +1,79 @@
+/* ---------- 关键帧 ---------- */
+@keyframes xt-bar-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes xt-quote-bar { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+@keyframes xt-quote-wash { 0%, 100% { opacity: .62; } 50% { opacity: 1; } }
+@keyframes xt-card-sheen { to { transform: translateX(100%); } }
+@keyframes xt-card-icon { 0%, 100% { opacity: .5; transform: scale(.92); } 50% { opacity: 1; transform: scale(1.06); } }
+@keyframes xt-minimal-bar { 0%, 100% { opacity: .22; } 50% { opacity: .82; } }
+@keyframes xt-dot-fade { 0%, 80%, 100% { opacity: .22; } 40% { opacity: .95; } }
+@keyframes xt-shimmer { to { transform: translateX(100%); } }
+@keyframes xt-soft-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@keyframes xt-dot { 0%, 80%, 100% { transform: translateY(0); opacity: .35; } 40% { transform: translateY(-3px); opacity: 1; } }
+@keyframes xt-text-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+@keyframes xt-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+@keyframes xt-draw { from { stroke-dasharray: 24; stroke-dashoffset: 24; } to { stroke-dasharray: 24; stroke-dashoffset: 0; } }
+@keyframes xt-pop { 0% { transform: scale(.6); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
+@keyframes xt-pulse { 0%, 100% { opacity: .4; } 50% { opacity: 1; } }
+@keyframes xt-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes xt-fade-out { to { opacity: 0; } }
+@keyframes xt-panel-in { from { opacity: 0; transform: translateY(16px) scale(.94); } to { opacity: 1; transform: none; } }
+@keyframes xt-panel-out { to { opacity: 0; transform: translateY(8px) scale(.97); } }
+@keyframes xt-sheet-in { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes xt-sheet-out { to { transform: translateY(100%); } }
+@keyframes xt-row-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes xt-toast-in { from { opacity: 0; transform: translateY(18px) scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes xt-toast-out { to { opacity: 0; transform: translateY(10px) scale(.95); } }
+
+/* ---------- 动效档位：中等 ----------
+   保留：悬停变色、分段指示器滑动、面板 / Toast / 译文的淡入位移 (均为合成层动画)
+   去掉：弹性过冲、骨架屏流光、三点跳动、色条脉冲 / 生长、抖动、描边、
+         工具按钮依次弹出、图标旋转、行高 / 外边距展开收起、背景模糊、设置页逐行入场 */
+:root[data-xt-motion="medium"] { --xt-spring: var(--xt-ease); }
+
+:root[data-xt-motion="medium"] .xt-box { transition: background-color .2s ease, border-color .2s ease; }
+:root[data-xt-motion="medium"] .xt-box::before { transition: opacity .2s ease; }
+:root[data-xt-motion="medium"] .xt-box::after { transition: none; }
+:root[data-xt-motion="medium"] .xt-box[data-state="error"],
+:root[data-xt-motion="medium"] .xt-box[data-state="loading"]::before,
+:root[data-xt-motion="medium"] .xt-box[data-state="loading"]::after,
+:root[data-xt-motion="medium"] .xt-box[data-state="done"]::before,
+:root[data-xt-motion="medium"] .xt-box[data-state="same"] .xt-brand .xt-icon path { animation: none; box-shadow: none; }
+:root[data-xt-motion="medium"][data-xt-style="card"] .xt-box[data-state="loading"]::after { display: none; }
+
+:root[data-xt-motion="medium"] .xt-box[data-state="loading"] .xt-brand .xt-icon { animation: none; }
+:root[data-xt-motion="medium"] .xt-box[data-state="loading"] .xt-dots i { animation: none; opacity: .75; }
+:root[data-xt-motion="medium"] .xt-skel i::after { display: none; animation: none; }
+:root[data-xt-motion="medium"] .xt-skel { animation: xt-soft-pulse 1.4s ease-in-out infinite; }
+
+:root[data-xt-motion="medium"] .xt-body { animation: xt-fade .22s ease both; }
+:root[data-xt-motion="medium"] .xt-body-wrap,
+:root[data-xt-motion="medium"] .xt-box[data-view="original"] .xt-body-clip { transition: none; }
+
+:root[data-xt-motion="medium"] .xt-tools { transition: none; }
+:root[data-xt-motion="medium"] .xt-tools .xt-ibtn {
+    transform: none;
+    transition: opacity .18s ease, background-color .15s ease, color .15s ease;
+    transition-delay: 0s !important;
+}
+:root[data-xt-motion="medium"] .xt-ibtn .xt-icon { transition: none; transform: none !important; }
+:root[data-xt-motion="medium"] .xt-ibtn.xt-ok { animation: none; }
+
+:root[data-xt-motion="medium"] :is(.xt-tab-ind, .xt-seg-thumb, .xt-ptab-ind) { transition-duration: .26s; }
+:root[data-xt-motion="medium"] .xt-close-btn:hover { transform: none; }
+:root[data-xt-motion="medium"] .xt-switch::after { transition: transform .22s var(--xt-ease); }
+:root[data-xt-motion="medium"] .xt-page > * { animation: none; }
+:root[data-xt-motion="medium"] .xt-page { animation: xt-row-in .24s var(--xt-ease) both; }
+:root[data-xt-motion="medium"] .xt-toast { animation: xt-fade .2s ease; }
+:root[data-xt-motion="medium"] .xt-toast.xt-out { animation: xt-fade-out .2s ease-in forwards; }
+
+/* ---------- 动效档位：无动画 / 系统「减少动态效果」 ---------- */
+:root[data-xt-motion="off"][data-xt-style="card"] .xt-box[data-state="loading"]::after { display: none; }
+:root[data-xt-motion="off"] :is(.xt-box, .xt-overlay, .xt-toast-host, .xt-expand-btn),
+:root[data-xt-motion="off"] :is(.xt-box, .xt-overlay, .xt-toast-host, .xt-expand-btn) *,
+:root[data-xt-motion="off"] :is(.xt-box, .xt-overlay, .xt-toast-host, .xt-expand-btn)::before,
+:root[data-xt-motion="off"] :is(.xt-box, .xt-overlay, .xt-toast-host, .xt-expand-btn)::after,
+:root[data-xt-motion="off"] :is(.xt-box, .xt-overlay, .xt-toast-host, .xt-expand-btn) *::before,
+:root[data-xt-motion="off"] :is(.xt-box, .xt-overlay, .xt-toast-host, .xt-expand-btn) *::after {
+    animation: none !important;
+    transition: none !important;
+}

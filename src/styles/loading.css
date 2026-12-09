@@ -1,0 +1,96 @@
+/* 加载中三点跳动 + 骨架屏 */
+.xt-dots { display: inline-flex; gap: 3px; margin-left: 1px; }
+.xt-dots i {
+    width: 3.5px; height: 3.5px;
+    border-radius: 50%;
+    background: rgb(var(--xt-accent-rgb));
+    animation: xt-dot 1.1s ease-in-out infinite;
+}
+.xt-dots i:nth-child(2) { animation-delay: .15s; }
+.xt-dots i:nth-child(3) { animation-delay: .3s; }
+
+.xt-skel { display: grid; gap: 7px; margin: 8px 0 3px; }
+/* 流光改为伪元素 transform 位移 (走合成层)，不再逐帧重绘 background-position */
+.xt-skel i {
+    position: relative;
+    display: block;
+    height: 10px;
+    width: 100%;
+    overflow: hidden;
+    border-radius: 5px;
+    background: rgba(var(--xt-fg-rgb), .08);
+}
+.xt-skel i::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent 0%, rgba(var(--xt-fg-rgb), .13) 50%, transparent 100%);
+    transform: translateX(-100%);
+    animation: xt-shimmer 1.4s ease-in-out infinite;
+}
+.xt-skel i:nth-child(2n):not(:last-child) { width: 90%; }
+.xt-skel i:last-child:not(:first-child) { width: 56%; }
+
+/* 样式适配加载动画 —— 色条引述：方向感渐变色条骨架 + 强调色流光 */
+:root:not([data-xt-style]) .xt-skel i,
+:root[data-xt-style="quote"] .xt-skel i {
+    height: 9px;
+    border-radius: 3px 6px 6px 3px;
+    background: linear-gradient(90deg, rgba(var(--xt-accent-rgb), .13) 0%, rgba(var(--xt-fg-rgb), .07) 100%);
+}
+:root:not([data-xt-style]) .xt-skel i::after,
+:root[data-xt-style="quote"] .xt-skel i::after {
+    background: linear-gradient(90deg, transparent 0%, rgba(var(--xt-accent-rgb), .2) 50%, transparent 100%);
+    animation-duration: 1.35s;
+}
+:root:not([data-xt-style]) .xt-skel i:nth-child(2)::after,
+:root[data-xt-style="quote"] .xt-skel i:nth-child(2)::after { animation-delay: .08s; }
+:root:not([data-xt-style]) .xt-skel i:nth-child(3)::after,
+:root[data-xt-style="quote"] .xt-skel i:nth-child(3)::after { animation-delay: .16s; }
+:root:not([data-xt-style]) .xt-skel i:nth-child(4)::after,
+:root[data-xt-style="quote"] .xt-skel i:nth-child(4)::after { animation-delay: .24s; }
+
+/* 样式适配加载动画 —— 轻盈卡片：圆润块面骨架 + 轻盈呼吸图标 + 卡片斜掠扫光 */
+:root[data-xt-style="card"] .xt-box[data-state="loading"] .xt-brand .xt-icon { animation: xt-card-icon 1.5s ease-in-out infinite; }
+:root[data-xt-style="card"] .xt-skel { gap: 8px; margin: 9px 0 3px; }
+:root[data-xt-style="card"] .xt-skel i {
+    height: 11px;
+    border-radius: 6px;
+    background: rgba(var(--xt-fg-rgb), .075);
+}
+:root[data-xt-style="card"] .xt-skel i::after {
+    background: linear-gradient(90deg, transparent 0%, rgba(var(--xt-fg-rgb), .12) 50%, transparent 100%);
+    animation-duration: 1.5s;
+}
+:root[data-xt-style="card"] .xt-skel i:nth-child(2)::after { animation-delay: .09s; }
+:root[data-xt-style="card"] .xt-skel i:nth-child(3)::after { animation-delay: .18s; }
+:root[data-xt-style="card"] .xt-skel i:nth-child(4)::after { animation-delay: .27s; }
+
+/* 样式适配加载动画 —— 极简竖线：纤细留白线条 + 静谧点阵脉冲 */
+:root[data-xt-style="minimal"] .xt-box[data-state="loading"] .xt-brand-name {
+    font-weight: 600;
+    color: rgb(var(--xt-muted-rgb));
+}
+:root[data-xt-style="minimal"] .xt-box[data-state="loading"] .xt-dots i {
+    width: 3px;
+    height: 3px;
+    animation: xt-dot-fade 1.3s ease-in-out infinite;
+}
+:root[data-xt-style="minimal"] .xt-box[data-state="loading"] .xt-dots i:nth-child(2) { animation-delay: .18s; }
+:root[data-xt-style="minimal"] .xt-box[data-state="loading"] .xt-dots i:nth-child(3) { animation-delay: .36s; }
+:root[data-xt-style="minimal"] .xt-skel { gap: 10px; margin: 7px 0 4px; }
+:root[data-xt-style="minimal"] .xt-skel i {
+    height: 6px;
+    width: 92%;
+    border-radius: 3px;
+    background: rgba(var(--xt-fg-rgb), .07);
+}
+:root[data-xt-style="minimal"] .xt-skel i:nth-child(2n):not(:last-child) { width: 78%; }
+:root[data-xt-style="minimal"] .xt-skel i:last-child:not(:first-child) { width: 46%; }
+:root[data-xt-style="minimal"] .xt-skel i::after {
+    background: linear-gradient(90deg, transparent 0%, rgba(var(--xt-fg-rgb), .10) 50%, transparent 100%);
+    animation-duration: 1.7s;
+}
+:root[data-xt-style="minimal"] .xt-skel i:nth-child(2)::after { animation-delay: .12s; }
+:root[data-xt-style="minimal"] .xt-skel i:nth-child(3)::after { animation-delay: .24s; }
+:root[data-xt-style="minimal"] .xt-skel i:nth-child(4)::after { animation-delay: .36s; }

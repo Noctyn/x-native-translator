@@ -5,3 +5,4 @@ Thumbs.db
 .vscode/
 *.swp
 *.bak
+node_modules/

@@ -1,0 +1,449 @@
+:root {
+    --xt-accent-rgb: 29, 155, 240;
+    --xt-accent-ink-rgb: 29, 155, 240;
+    --xt-on-accent: #fff;
+    --xt-fg-rgb: 15, 20, 25;
+    --xt-muted-rgb: 83, 100, 113;
+    --xt-border-rgb: 239, 243, 244;
+    --xt-line-rgb: 207, 217, 222;
+    --xt-surface-rgb: 255, 255, 255;
+    --xt-sub-surface-rgb: 247, 249, 249;
+    --xt-danger-rgb: 244, 33, 46;
+    --xt-success-rgb: 0, 186, 124;
+    --xt-wash-a: .08;
+    --xt-wash-b: .025;
+    --xt-backdrop: rgba(0, 0, 0, .4);
+    --xt-dialog-shadow: rgba(101, 119, 134, .2) 0px 0px 15px, rgba(101, 119, 134, .15) 0px 0px 3px 1px;
+    --xt-ease: cubic-bezier(.22, 1, .36, 1);
+    --xt-spring: cubic-bezier(.34, 1.56, .64, 1);
+}
+:root[data-xt-theme="dim"] {
+    --xt-fg-rgb: 247, 249, 249;
+    --xt-muted-rgb: 139, 152, 165;
+    --xt-border-rgb: 56, 68, 77;
+    --xt-line-rgb: 56, 68, 77;
+    --xt-surface-rgb: 21, 32, 43;
+    --xt-sub-surface-rgb: 30, 39, 50;
+    --xt-wash-a: .13;
+    --xt-wash-b: .035;
+    --xt-backdrop: rgba(91, 112, 131, .4);
+    --xt-dialog-shadow: rgba(136, 153, 166, .2) 0px 0px 15px, rgba(136, 153, 166, .15) 0px 0px 3px 1px;
+}
+:root[data-xt-theme="dark"] {
+    --xt-fg-rgb: 231, 233, 234;
+    --xt-muted-rgb: 113, 118, 123;
+    --xt-border-rgb: 47, 51, 54;
+    --xt-line-rgb: 47, 51, 54;
+    --xt-surface-rgb: 0, 0, 0;
+    --xt-sub-surface-rgb: 22, 24, 28;
+    --xt-wash-a: .15;
+    --xt-wash-b: .04;
+    --xt-backdrop: rgba(91, 112, 131, .4);
+    --xt-dialog-shadow: rgba(255, 255, 255, .2) 0px 0px 15px, rgba(255, 255, 255, .15) 0px 0px 3px 1px;
+}
+
+/* 替换模式下隐藏原推文 */
+[data-testid="tweetText"][data-xt-view="translation"],
+[data-testid="UserDescription"][data-xt-view="translation"],
+:is([data-testid="HoverCard"], [data-testid="hoverCardParent"]) div[data-xt-view="translation"],
+[data-testid="tweetText"][data-xt-view="translation"] ~ [data-testid="tweet-text-show-more-link"],
+[data-xt-orig-hidden="1"],
+.xt-preview-orig[data-xt-view="translation"] { display: none !important; }
+
+/* 长推文 / 长译文过长时的折叠与平滑渐变遮罩 */
+.xt-clamped {
+    max-height: 220px !important;
+    overflow: hidden !important;
+    position: relative !important;
+    -webkit-mask-image: linear-gradient(180deg, #000 65%, transparent 100%) !important;
+    mask-image: linear-gradient(180deg, #000 65%, transparent 100%) !important;
+}
+
+.xt-expand-btn {
+    all: unset;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 600;
+    color: rgb(var(--xt-accent-ink-rgb, var(--xt-accent-rgb)));
+    padding: 3px 10px;
+    margin: 4px 0 6px;
+    border-radius: 9999px;
+    user-select: none;
+    transition: background-color .15s ease, opacity .15s ease;
+}
+.xt-expand-btn:hover {
+    background-color: rgba(var(--xt-accent-rgb), .12);
+    text-decoration: underline;
+}
+/* 仅看原文时，译文的展开按钮不应继续露出 */
+.xt-box[data-view="original"] .xt-trans-expand-btn { display: none; }
+
+/* 接管官方原生翻译样式：仅在接管开启时隐藏官方栏位 (关闭接管即刻恢复) */
+:root[data-xt-takeover="on"] [data-xt-native="hide"],
+:root[data-xt-takeover="on"] button[data-testid="thumbsUpVoteButton"],
+:root[data-xt-takeover="on"] button[data-testid="thumbsDownVoteButton"] { display: none !important; }
+/* :has() 单独成规则，旧浏览器不支持时不会连带废掉上面的规则 */
+:root[data-xt-takeover="on"] article div:has(> button[data-testid="thumbsUpVoteButton"]),
+:root[data-xt-takeover="on"] article div:has(> button[data-testid="thumbsDownVoteButton"]) { display: none !important; }
+
+/* ---------- 译文主容器 ---------- */
+.xt-box {
+    position: relative;
+    isolation: isolate;
+    box-sizing: border-box;
+    margin: 8px 0 4px;
+    border: 1px solid transparent;
+    background-color: transparent;
+    /* 布局隔离：时间线上成百上千个容器，内部变化不再牵连整页重排 */
+    contain: layout style;
+    color: rgb(var(--xt-fg-rgb));
+    font-family: var(--xt-ff, TwitterChirp, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif);
+    text-align: left;
+    transition: background-color .35s var(--xt-ease), border-color .35s var(--xt-ease),
+        padding .35s var(--xt-ease), margin .35s var(--xt-ease), opacity .3s ease;
+}
+.xt-box[data-view="translation"] { margin-top: 2px; }
+
+/* 左侧强调色条 (可生长动画) */
+.xt-box::before {
+    content: "";
+    position: absolute;
+    left: -1px; top: -1px; bottom: -1px;
+    width: 3px;
+    border-radius: 4px 0 0 4px;
+    background: rgb(var(--xt-accent-rgb));
+    transform-origin: top center;
+    pointer-events: none;
+    transition: opacity .3s ease, width .3s var(--xt-ease);
+}
+/* 柔和渐变底衬 */
+.xt-box::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    z-index: -1;
+    border-radius: inherit;
+    background: linear-gradient(90deg, rgba(var(--xt-accent-rgb), var(--xt-wash-a)) 0%, rgba(var(--xt-fg-rgb), var(--xt-wash-b)) 100%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .35s ease;
+}
+
+/* 外观 1: 色条引述 */
+:root:not([data-xt-style]) .xt-box,
+:root[data-xt-style="quote"] .xt-box {
+    padding: 7px 12px 8px 14px;
+    border-radius: 4px 12px 12px 4px;
+}
+:root:not([data-xt-style]) .xt-box::after,
+:root[data-xt-style="quote"] .xt-box::after { opacity: 1; }
+:root[data-xt-style="quote"] .xt-box:hover::before { width: 4px; }
+:root:not([data-xt-style]) .xt-box[data-state="loading"]::before,
+:root[data-xt-style="quote"] .xt-box[data-state="loading"]::before {
+    animation: xt-quote-bar 1.45s ease-in-out infinite;
+    box-shadow: 0 0 8px rgba(var(--xt-accent-rgb), .32);
+}
+:root:not([data-xt-style]) .xt-box[data-state="loading"]::after,
+:root[data-xt-style="quote"] .xt-box[data-state="loading"]::after {
+    animation: xt-quote-wash 1.45s ease-in-out infinite;
+}
+:root:not([data-xt-style]) .xt-box[data-state="done"]::before,
+:root[data-xt-style="quote"] .xt-box[data-state="done"]::before { animation: xt-bar-grow .6s var(--xt-ease) both; }
+
+/* 外观 2: 轻盈卡片 */
+:root[data-xt-style="card"] .xt-box {
+    padding: 8px 12px 9px 14px;
+    border-radius: 12px;
+    border-color: rgb(var(--xt-border-rgb));
+    background-color: rgb(var(--xt-sub-surface-rgb));
+}
+:root[data-xt-style="card"] .xt-box::before { opacity: 0; animation: none; }
+:root[data-xt-style="card"] .xt-box:hover { border-color: rgba(var(--xt-accent-rgb), .38); }
+:root[data-xt-style="card"] .xt-box[data-state="loading"] {
+    border-color: rgba(var(--xt-accent-rgb), .28);
+    overflow: hidden;
+}
+:root[data-xt-style="card"] .xt-box[data-state="loading"]::after {
+    opacity: 1;
+    z-index: 1;
+    background: linear-gradient(105deg, transparent 22%, rgba(var(--xt-accent-rgb), .08) 50%, transparent 78%);
+    transform: translateX(-100%);
+    animation: xt-card-sheen 1.8s var(--xt-ease) infinite;
+}
+:root[data-xt-style="card"] .xt-box[data-state="same"] { border-color: rgba(var(--xt-success-rgb), .4); }
+
+/* 外观 3 (默认): 极简竖线 */
+:root[data-xt-style="minimal"] .xt-box {
+    padding: 2px 2px 2px 12px;
+    border-radius: 2px;
+}
+:root[data-xt-style="minimal"] .xt-box::before { width: 2.5px; opacity: .75; }
+:root[data-xt-style="minimal"] .xt-box[data-state="loading"]::before { animation: xt-minimal-bar 1.7s ease-in-out infinite; }
+:root[data-xt-style="minimal"] .xt-box[data-state="done"]::before { animation: xt-bar-grow .5s var(--xt-ease) both; }
+
+/* 状态：整个容器改写强调色即可联动色条 / 底衬 / 图标 */
+.xt-box[data-state="error"] { --xt-accent-rgb: var(--xt-danger-rgb); --xt-accent-ink-rgb: var(--xt-danger-rgb); animation: xt-shake .42s ease; }
+.xt-box[data-state="same"] { --xt-accent-rgb: var(--xt-success-rgb); --xt-accent-ink-rgb: var(--xt-success-rgb); }
+:root[data-xt-style="card"] .xt-box[data-state="error"] { border-color: rgba(var(--xt-danger-rgb), .45); }
+
+/* 折叠查看原文态：收起正文，仅保留控制行 */
+.xt-box[data-view="original"] {
+    padding-top: 4px !important;
+    padding-bottom: 4px !important;
+}
+
+/* ---------- 顶栏 ---------- */
+.xt-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 4px 6px;
+    min-height: 24px;
+    font-size: 12px;
+    line-height: 16px;
+    color: rgb(var(--xt-muted-rgb));
+    user-select: none;
+}
+.xt-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    color: rgb(var(--xt-muted-rgb));
+}
+.xt-brand .xt-icon { flex: none; color: rgb(var(--xt-accent-ink-rgb, var(--xt-accent-rgb))); }
+.xt-brand-name {
+    font-weight: 700;
+    letter-spacing: .01em;
+    white-space: nowrap;
+    color: rgba(var(--xt-fg-rgb), .86);
+}
+.xt-lang {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 1 auto;
+    min-width: 0;
+    height: 17px;
+    padding: 0 7px;
+    border-radius: 9999px;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: rgb(var(--xt-accent-ink-rgb, var(--xt-accent-rgb)));
+    background: rgba(var(--xt-accent-rgb), .11);
+}
+.xt-box[data-state="loading"] .xt-brand .xt-icon { animation: xt-pulse 1.1s ease-in-out infinite; }
+.xt-box[data-state="error"] .xt-brand,
+.xt-box[data-state="error"] .xt-brand .xt-icon { color: rgb(var(--xt-danger-rgb)); }
+.xt-box[data-state="same"] .xt-brand .xt-icon path { animation: xt-draw .55s .1s var(--xt-ease) both; }
+.xt-grow { flex: 1 1 auto; }
+
+/* ---------- 工具按钮：未悬停时折叠占位，悬浮时展开并依次弹出 ---------- */
+.xt-tools {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+    flex: 0 0 auto;
+    max-width: 0;
+    overflow: hidden;
+    margin-right: 0;
+    pointer-events: none;
+    transition: max-width .24s var(--xt-ease), margin-right .24s var(--xt-ease);
+}
+.xt-box:hover .xt-tools,
+.xt-box:focus-within .xt-tools {
+    max-width: 84px;
+    margin-right: 4px;
+    pointer-events: auto;
+}
+
+.xt-ibtn {
+    all: unset;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 9999px;
+    cursor: pointer;
+    color: rgb(var(--xt-muted-rgb));
+}
+.xt-tools .xt-ibtn {
+    opacity: 0;
+    transform: translateX(6px) scale(.85);
+    transition: opacity .22s ease, transform .35s var(--xt-spring), background-color .15s ease, color .15s ease;
+}
+.xt-box:hover .xt-tools .xt-ibtn,
+.xt-box:focus-within .xt-tools .xt-ibtn { opacity: 1; transform: none; }
+.xt-box:hover .xt-tools .xt-ibtn:nth-child(2),
+.xt-box:focus-within .xt-tools .xt-ibtn:nth-child(2) { transition-delay: .04s, .04s, 0s, 0s; }
+.xt-box:hover .xt-tools .xt-ibtn:nth-child(3),
+.xt-box:focus-within .xt-tools .xt-ibtn:nth-child(3) { transition-delay: .08s, .08s, 0s, 0s; }
+
+@media (hover: none) {
+    .xt-tools { max-width: 84px; margin-right: 4px; pointer-events: auto; }
+    .xt-tools .xt-ibtn { opacity: .85; transform: none; }
+}
+.xt-ibtn:hover { background-color: rgba(var(--xt-accent-rgb), .14); color: rgb(var(--xt-accent-ink-rgb, var(--xt-accent-rgb))); }
+.xt-ibtn:active { transform: scale(.9); }
+.xt-ibtn .xt-icon { transition: transform .5s var(--xt-spring); }
+.xt-ibtn[data-act="refresh"]:hover .xt-icon { transform: rotate(180deg); }
+.xt-ibtn[data-act="cfg"]:hover .xt-icon { transform: rotate(60deg); }
+.xt-ibtn.xt-ok { color: rgb(var(--xt-success-rgb)) !important; animation: xt-pop .45s var(--xt-spring); }
+
+/* 译文 / 对照 / 原文 —— 带滑动指示器的分段切换 */
+.xt-tabs {
+    position: relative;
+    display: inline-grid;
+    grid-template-columns: repeat(3, 36px);
+    padding: 2px;
+    border-radius: 9999px;
+    background: rgba(var(--xt-fg-rgb), .06);
+    flex: 0 0 auto;
+    margin-left: auto;
+}
+.xt-tab-ind {
+    position: absolute;
+    top: 2px; bottom: 2px; left: 2px;
+    width: 36px;
+    border-radius: 9999px;
+    background: rgba(var(--xt-accent-rgb), .17);
+    transform: translateX(calc(var(--xt-i, 0) * 36px));
+    transition: transform .42s var(--xt-spring);
+}
+.xt-tab {
+    all: unset;
+    position: relative;
+    z-index: 1;
+    box-sizing: border-box;
+    cursor: pointer;
+    text-align: center;
+    padding: 1px 0;
+    border-radius: 9999px;
+    font-size: 12px;
+    line-height: 17px;
+    font-weight: 600;
+    color: rgb(var(--xt-muted-rgb));
+    transition: color .2s ease;
+}
+.xt-tab:hover { color: rgb(var(--xt-fg-rgb)); }
+.xt-tab[aria-pressed="true"] { color: rgb(var(--xt-accent-ink-rgb, var(--xt-accent-rgb))); font-weight: 700; }
+
+/* 悬浮名片弹窗空间较窄，自动精简布局保证 100% 同行单行排列 */
+:is([data-testid="HoverCard"], [data-testid="hoverCardParent"]) .xt-tools { display: none !important; }
+:is([data-testid="HoverCard"], [data-testid="hoverCardParent"]) .xt-tabs { grid-template-columns: repeat(3, 33px) !important; }
+:is([data-testid="HoverCard"], [data-testid="hoverCardParent"]) .xt-tab-ind { width: 33px !important; transform: translateX(calc(var(--xt-i, 0) * 33px)) !important; }
+
+.xt-retry-link {
+    all: unset;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 1px 9px;
+    border-radius: 9999px;
+    color: rgb(var(--xt-accent-ink-rgb, var(--xt-accent-rgb)));
+    background: rgba(var(--xt-accent-rgb), .12);
+    transition: background-color .15s ease, transform .2s var(--xt-spring);
+}
+.xt-retry-link:hover { background: rgba(var(--xt-accent-rgb), .22); }
+.xt-retry-link:active { transform: scale(.94); }
+
+/* 紧凑顶栏模式：默认淡化来源并隐藏视图切换按钮，悬停译文卡片时浮现 */
+:root[data-xt-compact="on"] .xt-box[data-state="done"]:not([data-view="original"]) .xt-head { min-height: 20px; }
+:root[data-xt-compact="on"] .xt-box[data-state="done"]:not([data-view="original"]) .xt-brand {
+    opacity: .65;
+    transition: opacity .2s ease;
+}
+:root[data-xt-compact="on"] .xt-box[data-state="done"]:not([data-view="original"]) .xt-brand-name {
+    font-size: 11px;
+    font-weight: 600;
+}
+:root[data-xt-compact="on"] .xt-box[data-state="done"]:not([data-view="original"]) .xt-tabs {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s ease;
+}
+:root[data-xt-compact="on"] .xt-box[data-state="done"]:hover .xt-brand,
+:root[data-xt-compact="on"] .xt-box[data-state="done"]:focus-within .xt-brand,
+:root[data-xt-compact="on"] .xt-box[data-state="done"]:hover .xt-tabs,
+:root[data-xt-compact="on"] .xt-box[data-state="done"]:focus-within .xt-tabs {
+    opacity: 1;
+    pointer-events: auto;
+}
+@media (hover: none) {
+    :root[data-xt-compact="on"] .xt-box[data-state="done"]:not([data-view="original"]) .xt-tabs {
+        opacity: .9;
+        pointer-events: auto;
+    }
+}
+
+/* ---------- 译文正文：网格行高平滑折叠 (仅全动画档；其余档位瞬间切换) ---------- */
+.xt-body-wrap {
+    display: grid;
+    grid-template-rows: 1fr;
+    margin-top: 4px;
+    transition: grid-template-rows .38s var(--xt-ease), opacity .28s ease, margin .38s var(--xt-ease);
+}
+.xt-body-clip { min-height: 0; overflow: hidden; }
+.xt-box[data-view="original"] .xt-body-wrap { grid-template-rows: 0fr; opacity: 0; margin-top: 0; }
+.xt-box[data-view="original"] .xt-body-clip { visibility: hidden; transition: visibility 0s .38s; }
+.xt-body {
+    font-size: var(--xt-fs, 15px);
+    line-height: 1.52;
+    font-weight: var(--xt-fw, 400);
+    color: rgb(var(--xt-fg-rgb));
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    user-select: text;
+    -webkit-user-select: text;
+    cursor: auto;
+    /* 仅用透明度 + 位移：去掉 blur 滤镜，长文本渲染时不再触发整块重绘 */
+    animation: xt-text-in .5s var(--xt-ease) both;
+}
+.xt-entity { color: rgb(var(--xt-accent-ink-rgb, var(--xt-accent-rgb))); text-decoration: none; }
+.xt-entity:hover { text-decoration: underline; }
+
+/* ---------- Toast ---------- */
+.xt-toast-host {
+    position: fixed;
+    left: 50%;
+    bottom: 28px;
+    transform: translateX(-50%);
+    z-index: 2147483001;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+}
+@media (max-width: 700px) { .xt-toast-host { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); } }
+.xt-toast {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    max-width: min(92vw, 520px);
+    padding: 10px 18px;
+    border-radius: 9999px;
+    background: rgb(var(--xt-accent-rgb));
+    color: var(--xt-on-accent, #fff);
+    font: 700 14px/20px TwitterChirp, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, .28), 0 0 0 1px rgba(255, 255, 255, .08) inset;
+    animation: xt-toast-in .45s var(--xt-spring);
+}
+.xt-toast .xt-icon { flex: none; }
+.xt-toast[data-kind="off"] { background: rgb(83, 100, 113); color: #fff; }
+.xt-toast[data-kind="warn"] { background: rgb(var(--xt-danger-rgb)); color: #fff; }
+.xt-toast.xt-out { animation: xt-toast-out .26s ease-in forwards; }
