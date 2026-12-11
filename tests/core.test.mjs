@@ -333,6 +333,8 @@ test('built userscript bundle has valid header, CSS braces, and passes VM smoke 
     assert.equal(injectedCss.includes('xt-card-sheen'), true);
     assert.equal(injectedCss.includes('xt-quote-bar'), true);
     assert.equal(injectedCss.includes('xt-minimal-bar'), true);
+    assert.equal(injectedCss.includes('.xt-brand .xt-icon { flex: none; color: rgba(var(--xt-fg-rgb), .88); }'), true);
+    assert.equal(injectedCss.includes('.xt-box[data-state="same"] .xt-brand .xt-icon { color: rgb(var(--xt-success-rgb)); }'), true);
 
     assert.equal(rootDataset.xtTheme, 'light');
     assert.equal(rootDataset.xtCompact, 'off');
