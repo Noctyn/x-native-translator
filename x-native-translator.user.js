@@ -1749,7 +1749,7 @@
     }
     const thumbBtn = article.querySelector('button[data-testid="thumbsUpVoteButton"], button[data-testid="thumbsDownVoteButton"]');
     if (thumbBtn) {
-      const wrap = thumbBtn.closest('div[dir="ltr"]') || thumbBtn.parentElement;
+      const wrap = thumbBtn.parentElement;
       if (isBarSized(wrap)) markNative(wrap);
     }
     for (const bar of article.querySelectorAll('div[dir="ltr"]')) {
@@ -2811,7 +2811,7 @@ ${result.translation}` : result.translation;
       if (!tweetTextEl || tweetTextEl.dataset.xtStatus === "translated" || tweetTextEl.dataset.xtStatus === "pending" || boxOf(tweetTextEl)) continue;
       const translatedText = tweetTextEl.textContent?.trim();
       if (!translatedText) continue;
-      const origBtn = bar.querySelector("button") || Array.from(bar.parentElement?.querySelectorAll("button") || []).find((b) => NATIVE_ORIG_BTN_RE.test((b.textContent || "").trim()));
+      const origBtn = Array.from(bar.querySelectorAll('button, [role="button"]')).find((b) => NATIVE_ORIG_BTN_RE.test((b.textContent || "").trim())) || Array.from(bar.parentElement?.querySelectorAll('button, [role="button"]') || []).find((b) => NATIVE_ORIG_BTN_RE.test((b.textContent || "").trim()));
       if (!origBtn) {
         const orig = resolveOriginalForEl(tweetTextEl, article);
         if (orig && orig.text && normText(orig.text) !== normText(translatedText)) {

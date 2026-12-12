@@ -233,10 +233,10 @@ export function hideNativeTranslateBar(article, includeShowBtn = false) {
             markNative(isBarSized(bar) ? bar : b);
         }
     }
-    // 官方「评价此翻译：👍 👎」残留栏：优先匹配投票按钮，避免遍历全推文所有 span
+    // 官方「评价此翻译：👍 👎」残留栏：直接取按钮父容器，避免外层无 dir="ltr" 时向上误查到大容器
     const thumbBtn = article.querySelector('button[data-testid="thumbsUpVoteButton"], button[data-testid="thumbsDownVoteButton"]');
     if (thumbBtn) {
-        const wrap = thumbBtn.closest('div[dir="ltr"]') || thumbBtn.parentElement;
+        const wrap = thumbBtn.parentElement;
         if (isBarSized(wrap)) markNative(wrap);
     }
     // 静态的「翻译自 xx」栏 (带 Grok 图标，无按钮)：仅在对应的正文已接管挂载了卡片时才隐藏；未接管时保留原生提示！

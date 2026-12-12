@@ -167,8 +167,10 @@ export function takeoverNativeTranslation(article, force = false) {
         const translatedText = tweetTextEl.textContent?.trim();
         if (!translatedText) continue;
 
-        const origBtn = bar.querySelector('button') ||
-            Array.from(bar.parentElement?.querySelectorAll('button') || []).find((b) => NATIVE_ORIG_BTN_RE.test((b.textContent || '').trim()));
+        const origBtn = Array.from(bar.querySelectorAll('button, [role="button"]'))
+            .find((b) => NATIVE_ORIG_BTN_RE.test((b.textContent || '').trim())) ||
+            Array.from(bar.parentElement?.querySelectorAll('button, [role="button"]') || [])
+                .find((b) => NATIVE_ORIG_BTN_RE.test((b.textContent || '').trim()));
 
         if (!origBtn) {
             // 引用帖单向替换无「显示原文」按钮：从 GraphQL 旁路缓存 / Fiber 无损恢复外语原文
