@@ -42,12 +42,66 @@ export function h(tag, props, ...children) {
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 export const GROK_OFFICIAL_PATH = 'M12.745 20.54l10.97-8.19c.539-.4 1.307-.244 1.564.38 1.349 3.288.746 7.241-1.938 9.955-2.683 2.714-6.417 3.31-9.83 1.954l-3.728 1.745c5.347 3.697 11.84 2.782 15.898-1.324 3.219-3.255 4.216-7.692 3.284-11.693l.008.009c-1.351-5.878.332-8.227 3.782-13.031L33 0l-4.54 4.59v-.014L12.743 20.544m-2.263 1.987c-3.837-3.707-3.175-9.446.1-12.755 2.42-2.449 6.388-3.448 9.852-1.979l3.72-1.737c-.67-.49-1.53-1.017-2.515-1.387-4.455-1.854-9.789-.931-13.41 2.728-3.483 3.523-4.579 8.94-2.697 13.561 1.405 3.454-.899 5.898-3.22 8.364C1.49 30.2.666 31.074 0 32l10.478-9.466';
+// Google Translate 官方 2026 新版图标路径 (蓝色渐变前卡 + 天蓝圆角后卡 + 白 G / 蓝 文)
+const GT_BACK_PATH = 'M32.1 15.4 H53.7 C57.9 15.4 61.3 18.8 61.3 23 V47.7 C61.3 51.9 57.9 55.3 53.7 55.3 H37.3 C33 55.3 29.7 51.9 29.7 47.7 V20 Z';
+const GT_FRONT_PATH = 'M10 8.7 H26.4 C29.4 8.7 31.3 10.5 32.1 13.5 L40.55 47.02 Q41 48.8 39.17 48.8 H10 C5.8 48.8 2.5 45.4 2.5 41.2 V16.3 C2.5 12.1 5.8 8.7 10 8.7 Z';
+const GT_G_PATH = 'M20.2 18.8 C22.7 18.8 25 19.7 26.7 21.3 L24.4 23.7 C23.3 22.7 21.8 22.1 20.2 22.1 C16.5 22.1 13.6 25 13.6 28.7 C13.6 32.4 16.5 35.3 20.2 35.3 C23.5 35.3 25.6 33.3 26 30.7 H20.1 V27.4 H29.2 C29.3 28 29.4 28.7 29.4 29.4 C29.4 34.8 25.6 38.5 20.2 38.5 C14.8 38.5 10.4 34.1 10.4 28.7 C10.4 23.3 14.8 18.8 20.2 18.8Z';
+
+let svgUid = 0;
 
 export const ICONS = {
     grok: {
         viewBox: '0 0 33 32',
         filled: true,
         nodes: [['path', { d: GROK_OFFICIAL_PATH }]],
+    },
+    googleTranslate: {
+        viewBox: '0 0 64 64',
+        multicolor: true,
+        // 为每次实例分配独立渐变 ID，避免 X 虚拟列表卸载某条推文时导致其他卡片的 url(#...) 失效
+        nodes: (uid) => {
+            const backId = `xt-gt-back-${uid}`;
+            const frontId = `xt-gt-front-${uid}`;
+            const fadeId = `xt-gt-fade-${uid}`;
+            return [
+                ['defs', null, [
+                    ['linearGradient', { id: backId, x1: '22%', y1: '0%', x2: '48%', y2: '56%' }, [
+                        ['stop', { 'stop-color': '#9fd3ff' }],
+                        ['stop', { offset: '1', 'stop-color': '#bbe2ff' }],
+                    ]],
+                    ['radialGradient', {
+                        id: frontId,
+                        gradientUnits: 'userSpaceOnUse',
+                        cx: '44', cy: '48', r: '31',
+                        gradientTransform: 'translate(0 -38.4) scale(1 1.8)',
+                    }, [
+                        ['stop', { 'stop-color': '#b3aaff' }],
+                        ['stop', { offset: '.23', 'stop-color': '#99a3ff' }],
+                        ['stop', { offset: '.47', 'stop-color': '#7399ff' }],
+                        ['stop', { offset: '.70', 'stop-color': '#4b8dff' }],
+                        ['stop', { offset: '.94', 'stop-color': '#3186ff' }],
+                    ]],
+                    ['linearGradient', { id: fadeId, x1: '0%', y1: '0%', x2: '100%', y2: '0%' }, [
+                        ['stop', { offset: '.55', 'stop-color': '#3186ff' }],
+                        ['stop', { offset: '.75', 'stop-color': '#3186ff', 'stop-opacity': '.55' }],
+                        ['stop', { offset: '1', 'stop-color': '#3186ff', 'stop-opacity': '0' }],
+                    ]],
+                ]],
+                ['path', { fill: `url(#${backId})`, d: GT_BACK_PATH }],
+                ['g', {
+                    fill: 'none', stroke: '#336ef3', 'stroke-width': '3.15',
+                    'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+                }, [
+                    ['path', { d: 'M46.3 25.2 V28.7 M35.5 28.9 H55.2' }],
+                    ['path', { d: 'M39.6 29.2 C41.7 35.9 46 40.2 53.4 43.1' }],
+                    ['path', { d: 'M51.6 29.2 C49.6 35.7 45.3 40.2 38.3 43' }],
+                ]],
+                ['path', { fill: '#3186ff', d: GT_FRONT_PATH }],
+                ['path', { fill: `url(#${frontId})`, d: GT_FRONT_PATH }],
+                ['path', { fill: `url(#${fadeId})`, d: GT_FRONT_PATH }],
+                ['path', { fill: '#fff', d: GT_G_PATH }],
+            ];
+        },
     },
     translate: {
         nodes: [
@@ -97,28 +151,42 @@ export const ICONS = {
     },
 };
 
+function appendSvgNodes(parent, nodes) {
+    for (const [tag, a, children] of nodes) {
+        const n = document.createElementNS(SVG_NS, tag);
+        if (a) {
+            for (const k in a) n.setAttribute(k, a[k]);
+        }
+        if (children) appendSvgNodes(n, children);
+        parent.appendChild(n);
+    }
+}
+
 export function icon(name, size = 14) {
     const def = ICONS[name] || ICONS.translate;
     const svg = document.createElementNS(SVG_NS, 'svg');
-    const attrs = def.filled
+    const attrs = def.multicolor
         ? {
             viewBox: def.viewBox || '0 0 24 24',
             width: size, height: size,
-            fill: 'currentColor', 'aria-hidden': 'true', class: 'xt-icon',
+            fill: 'none', 'aria-hidden': 'true', class: 'xt-icon',
         }
-        : {
-            viewBox: def.viewBox || '0 0 24 24',
-            width: size, height: size,
-            fill: 'none', stroke: 'currentColor', 'stroke-width': 1.9,
-            'stroke-linecap': 'round', 'stroke-linejoin': 'round',
-            'aria-hidden': 'true', class: 'xt-icon',
-        };
+        : def.filled
+            ? {
+                viewBox: def.viewBox || '0 0 24 24',
+                width: size, height: size,
+                fill: 'currentColor', 'aria-hidden': 'true', class: 'xt-icon',
+            }
+            : {
+                viewBox: def.viewBox || '0 0 24 24',
+                width: size, height: size,
+                fill: 'none', stroke: 'currentColor', 'stroke-width': 1.9,
+                'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+                'aria-hidden': 'true', class: 'xt-icon',
+            };
     for (const k in attrs) svg.setAttribute(k, attrs[k]);
-    for (const [tag, a] of def.nodes) {
-        const n = document.createElementNS(SVG_NS, tag);
-        for (const k in a) n.setAttribute(k, a[k]);
-        svg.appendChild(n);
-    }
+    const nodes = typeof def.nodes === 'function' ? def.nodes(++svgUid) : def.nodes;
+    appendSvgNodes(svg, nodes);
     return svg;
 }
 

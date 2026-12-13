@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 import { DEFAULTS } from '../src/constants.js';
 import { sanitize } from '../src/config.js';
-import { clearCookieCache, getCookie } from '../src/dom.js';
+import { clearCookieCache, getCookie, icon } from '../src/dom.js';
 import { computeAccentContrast } from '../src/theme.js';
 import { cleanText, isAlreadyTarget, isTextChinese, scriptMatchesTarget } from '../src/tweet.js';
 import { cache, cacheSet, clearCaches, isCacheDirty, packCacheVal, unpackCacheVal, validCacheItem } from '../src/cache.js';
@@ -61,6 +61,55 @@ test('getCookie ignores malformed percent-encoding and preserves ct0/lang', () =
         assert.equal(getCookie('missing'), '');
     } finally {
         clearCookieCache();
+        globalThis.document = prevDoc;
+    }
+});
+
+test('icon builds official 2026 Google Translate SVG with unique gradient IDs per instance', () => {
+    const prevDoc = globalThis.document;
+    const makeSvgEl = (tag) => {
+        const attrs = new Map();
+        const children = [];
+        return {
+            tag,
+            attrs,
+            children,
+            setAttribute: (k, v) => attrs.set(k, String(v)),
+            getAttribute: (k) => attrs.get(k) || null,
+            appendChild: (c) => { children.push(c); return c; },
+        };
+    };
+    globalThis.document = { createElementNS: (_ns, tag) => makeSvgEl(tag) };
+    try {
+        const g1 = icon('googleTranslate', 15);
+        const g2 = icon('googleTranslate', 15);
+        assert.equal(g1.tag, 'svg');
+        assert.equal(g1.getAttribute('viewBox'), '0 0 64 64');
+        assert.equal(g1.getAttribute('width'), '15');
+        assert.equal(g1.getAttribute('fill'), 'none');
+        assert.equal(g1.getAttribute('stroke'), null);
+
+        const defs1 = g1.children.find((c) => c.tag === 'defs');
+        const defs2 = g2.children.find((c) => c.tag === 'defs');
+        assert.ok(defs1 && defs2);
+        const ids1 = defs1.children.map((c) => c.getAttribute('id'));
+        const ids2 = defs2.children.map((c) => c.getAttribute('id'));
+        assert.equal(ids1.length, 3);
+        assert.equal(ids1.every((id) => id && !ids2.includes(id)), true);
+
+        const urlRefs1 = g1.children
+            .map((c) => c.getAttribute('fill'))
+            .filter((f) => f && f.startsWith('url(#'))
+            .map((f) => f.slice(5, -1));
+        assert.deepEqual(urlRefs1.sort(), [...ids1].sort());
+
+        const grok = icon('grok', 13);
+        assert.equal(grok.getAttribute('fill'), 'currentColor');
+        assert.equal(grok.getAttribute('viewBox'), '0 0 33 32');
+
+        const tr = icon('translate', 13);
+        assert.equal(tr.getAttribute('stroke'), 'currentColor');
+    } finally {
         globalThis.document = prevDoc;
     }
 });

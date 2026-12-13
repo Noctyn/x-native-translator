@@ -388,7 +388,11 @@ export function renderResult(box, el, result, retry, opts = {}) {
     const dstName = langName(result.destinationLanguage);
     const langLabel = srcName ? (dstName ? `${srcName} → ${dstName}` : srcName) : '';
     const isGrok = !result.provider || result.provider.startsWith('Grok');
+    const isGoogle = !isGrok && /^google\b/i.test(result.provider);
     const providerName = isGrok ? 'Grok 翻译' : `${result.provider} 翻译`;
+    const brandIcon = isGrok
+        ? icon('grok', 13)
+        : (isGoogle ? icon('googleTranslate', 15) : icon('translate', 13));
     const slot = slotOf(el);
     // 给译文正文标注目标语言，浏览器会据此选择正确的字形 (如简 / 繁、日 / 中)
     const dst = result.destinationLanguage;
@@ -443,7 +447,7 @@ export function renderResult(box, el, result, retry, opts = {}) {
 
     const head = h('div', { class: 'xt-head', onClick: stopEvt },
         h('span', { class: 'xt-brand' },
-            icon(isGrok ? 'grok' : 'translate', 13),
+            brandIcon,
             h('span', { class: 'xt-brand-name' }, providerName),
             langLabel ? h('span', { class: 'xt-lang' }, langLabel) : null),
         h('span', { class: 'xt-grow' }),
