@@ -1,4 +1,4 @@
-import { HOVER_SEL, TEXT_SEL } from './constants.js';
+import { HOVER_SEL } from './constants.js';
 import { config, saveConfig } from './config.js';
 import { inViewport } from './dom.js';
 import { refreshTheme } from './theme.js';
@@ -24,6 +24,7 @@ import {
     hideNativeButtonFor,
     isAlreadyTarget,
     isMetadataRow,
+    queryTweetTexts,
     shouldSkip,
 } from './tweet.js';
 import {
@@ -372,7 +373,7 @@ export function startAuto() {
         rootMargin: '-8% 0px -6% 0px',
         threshold: [0, 0.3, 0.6],
     });
-    document.querySelectorAll(TEXT_SEL).forEach(autoWatch); // 之后只处理新增节点，见 flushMutations
+    queryTweetTexts(document).forEach(autoWatch); // 之后只处理新增节点，见 flushMutations
 }
 
 export function stopAuto() {
@@ -392,7 +393,7 @@ export function setAuto(on, { toast = true } = {}) {
 
 // 手动「翻译当前屏幕内所有帖子」：复用队列限速，不依赖自动翻译开关
 export function translateVisibleNow() {
-    const els = Array.from(document.querySelectorAll(TEXT_SEL))
+    const els = queryTweetTexts(document)
         .filter((el) => !el.dataset.xtStatus && inViewport(el) && !shouldSkip(el));
     if (!els.length) {
         showToast('当前屏幕没有需要翻译的帖子', 'off');

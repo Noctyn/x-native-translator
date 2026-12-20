@@ -44,6 +44,7 @@
 
 /* 替换模式下隐藏原推文，接管引用帖单向译文时隐藏官方替换节点 */
 [data-testid="tweetText"][data-xt-view="translation"],
+article div[data-xt-view="translation"],
 [data-testid="UserDescription"][data-xt-view="translation"],
 :is([data-testid="HoverCard"], [data-testid="hoverCardParent"]) div[data-xt-view="translation"],
 [data-testid="tweetText"][data-xt-view="translation"] ~ [data-testid="tweet-text-show-more-link"],
@@ -110,6 +111,10 @@
 
 /* ---------- 译文主容器 ---------- */
 .xt-box {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    white-space: normal;
     position: relative;
     isolation: isolate;
     box-sizing: border-box;

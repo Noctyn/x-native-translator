@@ -34,10 +34,13 @@ export function extractDisplayText(tweetObj) {
     if (typeof noteText === 'string' && noteText.trim()) {
         return decodeHtmlEntities(noteText).trim();
     }
-    const legacy = t.legacy;
-    if (!legacy || typeof legacy.full_text !== 'string') return '';
-    let raw = legacy.full_text;
-    const range = legacy.display_text_range;
+    // 兼容经典 GraphQL (legacy.full_text) 与 2026 新版 Relay GraphQL (details.full_text)
+    const meta = (t.legacy && typeof t.legacy.full_text === 'string')
+        ? t.legacy
+        : (t.details && typeof t.details.full_text === 'string' ? t.details : null);
+    if (!meta) return '';
+    let raw = meta.full_text;
+    const range = meta.display_text_range;
     if (Array.isArray(range) && range.length >= 2) {
         const start = Number(range[0]);
         const end = Number(range[1]);
@@ -65,17 +68,20 @@ export function ingestGraphqlText(text) {
             for (let i = 0; i < node.length; i++) walk(node[i], depth + 1);
             return;
         }
-        if (typeof node.rest_id === 'string' && node.legacy && typeof node.legacy.full_text === 'string') {
+        const meta = (node.legacy && typeof node.legacy.full_text === 'string')
+            ? node.legacy
+            : (node.details && typeof node.details.full_text === 'string' ? node.details : null);
+        if (typeof node.rest_id === 'string' && meta) {
             const displayText = extractDisplayText(node);
             if (displayText) {
                 setBounded(origById, node.rest_id, {
                     id: node.rest_id,
                     text: displayText,
-                    lang: node.legacy.lang || '',
+                    lang: meta.lang || node.lang || '',
                 });
                 count++;
             }
-            const qRes = node.quoted_status_result?.result;
+            const qRes = node.quoted_status_result?.result || node.quoted_tweet_results?.result;
             const q = qRes?.tweet || qRes;
             if (q && typeof q.rest_id === 'string') {
                 setBounded(quotedByParent, node.rest_id, q.rest_id);
@@ -116,12 +122,14 @@ export function readOriginalFromFiber(el) {
             for (const cand of candidates) {
                 const c = cand?.tweet || cand;
                 if (!c || typeof c !== 'object') continue;
-                const wrapped = c.legacy ? c : (typeof c.full_text === 'string' ? { rest_id: c.id_str || c.rest_id || '', legacy: c } : null);
+                const wrapped = (c.legacy || c.details)
+                    ? c
+                    : (typeof c.full_text === 'string' ? { rest_id: c.id_str || c.rest_id || '', legacy: c } : null);
                 if (!wrapped) continue;
                 const text = extractDisplayText(wrapped);
                 if (text) {
                     const id = String(c.rest_id || c.id_str || '');
-                    const lang = c.legacy?.lang || c.lang || '';
+                    const lang = c.legacy?.lang || c.details?.lang || c.lang || '';
                     const entry = { id, text, lang };
                     if (id) setBounded(origById, id, entry);
                     return entry;
@@ -145,7 +153,8 @@ export function installOrigCapture() {
     if (!pageWin || pageWin.__xtGqlHooked) return;
     pageWin.__xtGqlHooked = true;
 
-    const isGqlUrl = (u) => typeof u === 'string' && /\/i\/api\/graphql\//.test(u);
+    // 兼容经典同源 /i/api/graphql/ 与 2026 新版 api.x.com/graphql/
+    const isGqlUrl = (u) => typeof u === 'string' && /(?:\/i\/api|api\.x\.com)\/graphql\//.test(u);
 
     try {
         const XHR = pageWin.XMLHttpRequest;

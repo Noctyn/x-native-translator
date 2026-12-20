@@ -1,4 +1,4 @@
-import { BIO_SEL, CELL_SEL, HOVER_SEL, TEXT_SEL } from './constants.js';
+import { BIO_SEL, CELL_SEL, COMPOSER_EXCL_SEL, HOVER_SEL, TEXT_SEL } from './constants.js';
 import { config } from './config.js';
 import { isDetailPage } from './dom.js';
 import { resolveTargetLang } from './api.js';
@@ -63,18 +63,45 @@ export function bioIdentity(bioEl) {
 }
 
 /* =====================================================================
- * 7. 推文定位 / 语种判断
+ * 7. 推文定位 / 语种判断 (兼容经典 data-testid 与 2026 XDS 新版 DOM)
  * ===================================================================== */
+export const isValidTweetText = (el) =>
+    !!el && el.nodeType === 1 && !!el.matches?.(TEXT_SEL) && !el.closest?.(COMPOSER_EXCL_SEL);
+
+export const queryTweetTexts = (root = document) =>
+    (root?.querySelectorAll ? Array.from(root.querySelectorAll(TEXT_SEL)).filter((el) => !el.closest?.(COMPOSER_EXCL_SEL)) : []);
+
+export const closestTweetText = (target) => {
+    const el = target?.closest?.(TEXT_SEL);
+    return el && !el.closest?.(COMPOSER_EXCL_SEL) ? el : null;
+};
+
+// 新版 UI 中引用帖可能嵌套子 <article>，始终向上回溯到最外层推文 <article>
+export function outerArticleOf(node) {
+    let a = node?.closest?.('article') || null;
+    while (a?.parentElement) {
+        const p = a.parentElement.closest('article');
+        if (!p) break;
+        a = p;
+    }
+    return a;
+}
+
 export function quoteBoxOf(node, article) {
-    const box = node.parentElement ? node.parentElement.closest('[role="link"]') : null;
-    return box && box !== article && article.contains(box) ? box : null;
+    if (!node || !article) return null;
+    const linkBox = node.parentElement ? node.parentElement.closest('[role="link"]') : null;
+    if (linkBox && linkBox !== article && article.contains(linkBox)) return linkBox;
+    // 新版 UI 中引用帖可能直接嵌套 <article> (无 role="link")
+    const innerArt = node.closest?.('article');
+    if (innerArt && innerArt !== article && article.contains(innerArt)) return innerArt;
+    return null;
 }
 export const inQuoteBox = (node, article) => !!quoteBoxOf(node, article);
 
 export function getTweetContext(el) {
-    const article = el.closest('article');
+    const article = outerArticleOf(el);
     if (!article) return null;
-    const texts = Array.from(article.querySelectorAll(TEXT_SEL));
+    const texts = queryTweetTexts(article);
     const box = quoteBoxOf(el, article);
     const isQuote = !!box || (texts.length > 1 && texts[0] !== el);
     return { article, isQuote, box, scope: box || article };
@@ -82,7 +109,7 @@ export function getTweetContext(el) {
 
 export function scopedAll(ctx, selector) {
     return Array.from(ctx.scope.querySelectorAll(selector))
-        .filter((n) => ctx.isQuote || !inQuoteBox(n, ctx.article));
+        .filter((n) => !n.closest?.(COMPOSER_EXCL_SEL) && (ctx.isQuote || !inQuoteBox(n, ctx.article)));
 }
 
 export const idFromHref = (a) => {
@@ -90,23 +117,31 @@ export const idFromHref = (a) => {
     return href?.match(/\/status\/(\d+)/)?.[1] || null;
 };
 
+const EXACT_STATUS_RE = /^\/[^/]+\/status\/(\d+)$/;
+const isExcludedLink = (a, article) =>
+    !a || !!a.closest?.(COMPOSER_EXCL_SEL) || !!a.closest?.(TEXT_SEL) || (!!article && inQuoteBox(a, article));
+
 export function findMainTweetId(article) {
     if (!article) return null;
     const timeLink = Array.from(article.querySelectorAll('time'))
         .map((t) => t.closest('a'))
-        .find((a) => a && !inQuoteBox(a, article));
+        .find((a) => !isExcludedLink(a, article));
     const fromTime = idFromHref(timeLink);
     if (fromTime) return fromTime;
 
+    // 新版 UI 详情页/时间线可能移除 <time>，优先匹配推文永久链接 (/user/status/<id>)，避免详情页把回复误判为主帖 ID
+    const links = Array.from(article.querySelectorAll('a[href*="/status/"]'))
+        .filter((a) => !isExcludedLink(a, article));
+    const exactLink = links.find((a) => EXACT_STATUS_RE.test(a.getAttribute('href') || ''));
+    if (exactLink) return idFromHref(exactLink);
+
+    for (const a of links) {
+        const id = idFromHref(a);
+        if (id) return id;
+    }
+
     const pageId = idFromHref(location.pathname);
     if (pageId) return pageId;
-
-    for (const a of article.querySelectorAll('a[href*="/status/"]')) {
-        if (!inQuoteBox(a, article)) {
-            const id = idFromHref(a);
-            if (id) return id;
-        }
-    }
     return null;
 }
 
@@ -116,8 +151,12 @@ export function findTweetId(el) {
 
     if (ctx.isQuote) {
         if (!ctx.box) return null;
-        const a = ctx.box.querySelector('a[href*="/status/"]') || ctx.box.querySelector('time')?.closest('a');
-        return idFromHref(a) || idFromHref(ctx.box) || null;
+        const links = Array.from(ctx.box.querySelectorAll('a[href*="/status/"]'))
+            .filter((a) => !isExcludedLink(a, null));
+        const exact = links.find((a) => EXACT_STATUS_RE.test(a.getAttribute('href') || ''));
+        if (exact) return idFromHref(exact);
+        const timeA = ctx.box.querySelector('time')?.closest('a');
+        return idFromHref(timeA) || idFromHref(links[0]) || idFromHref(ctx.box) || null;
     }
 
     return findMainTweetId(ctx.article);
@@ -260,17 +299,16 @@ export function hideNativeButtonFor(el) {
         const bar = btn.closest('div[dir="ltr"]');
         markNative(isBarSized(bar) ? bar : btn);
     }
-    hideNativeTranslateBar(el.closest('article'));
+    hideNativeTranslateBar(outerArticleOf(el));
 }
 
 // 点击官方「显示翻译」按钮时，定位该按钮所属的那一段正文 (主推文或引用推文)
 export function textElForButton(btn) {
-    const article = btn.closest('article');
+    const article = outerArticleOf(btn);
     if (!article) return null;
-    const box = btn.parentElement ? btn.parentElement.closest('[role="link"]') : null;
-    const inBox = box && box !== article && article.contains(box);
-    const scope = inBox ? box : article;
-    return Array.from(scope.querySelectorAll(TEXT_SEL)).find((n) => inBox || !inQuoteBox(n, article)) || null;
+    const box = quoteBoxOf(btn, article);
+    const scope = box || article;
+    return queryTweetTexts(scope).find((n) => !!box || !inQuoteBox(n, article)) || null;
 }
 
 // 检测当前推文是否带有 Twitter 官方的「显示更多」截断按钮

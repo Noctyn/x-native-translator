@@ -47,6 +47,7 @@ export function detectAccent() {
         '[data-testid="tweetButtonInline"]',
         '[data-testid="tweetButton"]',
         '[data-testid="SideNav_NewTweet_Button"]',
+        '.bg-brand',
     ];
     for (const s of bgSels) {
         const el = document.querySelector(s);
@@ -58,8 +59,9 @@ export function detectAccent() {
             return lastAccentObj;
         }
     }
-    const linkEl = document.querySelector(`${TEXT_SEL} a[href^="/"]`);
-    if (linkEl) {
+    for (const s of [`:is(${TEXT_SEL}) a[href^="/"]`, '.text-brand']) {
+        const linkEl = document.querySelector(s);
+        if (!linkEl) continue;
         const c = parseRGB(getComputedStyle(linkEl).color);
         if (isVividAccent(c)) {
             lastAccentObj = { r: c.r, g: c.g, b: c.b };
@@ -90,7 +92,8 @@ export function refreshTheme(force = true) {
     if (!force && now - lastThemeAt < 15000) return; // 自动翻译时避免频繁重算
     lastThemeAt = now;
 
-    const bg = parseRGB(getComputedStyle(document.body).backgroundColor);
+    const bodyBg = parseRGB(getComputedStyle(document.body).backgroundColor);
+    const bg = (bodyBg && bodyBg.a > 0) ? bodyBg : parseRGB(getComputedStyle(rootEl).backgroundColor);
     let theme;
     if (bg && bg.a > 0) {
         const sum = bg.r + bg.g + bg.b;

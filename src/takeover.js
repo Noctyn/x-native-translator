@@ -1,4 +1,3 @@
-import { TEXT_SEL } from './constants.js';
 import { config } from './config.js';
 import { isDetailPage } from './dom.js';
 import { getTranslation, makeResult, resolveTargetLang } from './api.js';
@@ -18,6 +17,7 @@ import {
     NATIVE_HEADER_RE,
     NATIVE_HINT_RE,
     NATIVE_ORIG_BTN_RE,
+    queryTweetTexts,
     shouldSkip,
     SHOW_MORE_RE,
     unmarkNative,
@@ -145,7 +145,7 @@ export function takeoverNativeTranslation(article, force = false) {
         if (r.top < -4 || r.top >= window.innerHeight) return;
     }
     // 快速预检：若该推文内所有正文段落都已经处理过且没有未隐藏的官方栏，直接退出，不被自己的卡片反复触发深扫
-    const hasUnprocessed = Array.from(article.querySelectorAll(TEXT_SEL)).some(
+    const hasUnprocessed = queryTweetTexts(article).some(
         (t) => !t.dataset.xtStatus && !boxOf(t)
     );
     if (!hasUnprocessed && !article.querySelector('div[dir="ltr"]:not([data-xt-native="hide"])')) {
@@ -214,11 +214,11 @@ export function takeoverNativeTranslation(article, force = false) {
             const hadShowMore = !!article.querySelector('[data-testid="tweet-text-show-more-link"]') ||
                 SHOW_MORE_RE.test(article.textContent || '');
             // 记下正文在本条推文中的序号：点击「显示原文」后 React 可能重建节点，需要按序号重新定位
-            const index = Array.from(article.querySelectorAll(TEXT_SEL)).indexOf(tweetTextEl);
+            const index = queryTweetTexts(article).indexOf(tweetTextEl);
             try { origBtn.click(); } catch (_) { /* ignore */ }
             setTimeout(() => {
                 hideNativeTranslateBar(article);
-                const target = tweetTextEl.isConnected ? tweetTextEl : article.querySelectorAll(TEXT_SEL)[index];
+                const target = tweetTextEl.isConnected ? tweetTextEl : queryTweetTexts(article)[index];
                 if (target && !boxOf(target)) {
                     let wasTruncated = hadShowMore;
                     if (isDetailPage() && config.autoExpand) {
@@ -245,7 +245,7 @@ export function takeoverNativeTranslation(article, force = false) {
 }
 
 export const takeoverAll = (force = false) => {
-    const list = document.querySelectorAll('article');
+    const list = Array.from(document.querySelectorAll('article')).filter((a) => !a.parentElement?.closest?.('article'));
     if (force) {
         cancelPendingTakeover();
         list.forEach((a) => takeoverNativeTranslation(a, true));

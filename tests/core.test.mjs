@@ -9,7 +9,17 @@ import { DEFAULTS } from '../src/constants.js';
 import { sanitize } from '../src/config.js';
 import { clearCookieCache, getCookie, icon } from '../src/dom.js';
 import { computeAccentContrast } from '../src/theme.js';
-import { cleanText, isAlreadyTarget, isTextChinese, scriptMatchesTarget } from '../src/tweet.js';
+import {
+    cleanText,
+    closestTweetText,
+    findTweetId,
+    getTweetContext,
+    isAlreadyTarget,
+    isTextChinese,
+    outerArticleOf,
+    queryTweetTexts,
+    scriptMatchesTarget,
+} from '../src/tweet.js';
 import { cache, cacheSet, clearCaches, isCacheDirty, packCacheVal, unpackCacheVal, validCacheItem } from '../src/cache.js';
 import { getRateLimitStreak, recordRateLimitHit, resetRateLimitStreak } from '../src/api.js';
 import {
@@ -251,7 +261,163 @@ test('origStore decodes entities, slices display_text_range, and recovers quoted
     assert.equal(getOriginalById('3001')?.text, 'Quoted foreign text & link');
     assert.equal(getQuotedOriginalByParentId('2001')?.text, 'Quoted foreign text & link');
     assert.equal(getQuotedOriginalByParentId('2001')?.lang, 'en');
+
+    // New 2026 X Relay GraphQL schema (details.full_text + quoted_tweet_results)
+    const newRelayJson = JSON.stringify({
+        data: {
+            post: {
+                rest_id: '5001',
+                details: { full_text: 'New UI main post', lang: 'en' },
+                quoted_tweet_results: {
+                    result: {
+                        rest_id: '5002',
+                        details: { full_text: 'New UI quoted &amp; text', lang: 'ja' },
+                    },
+                },
+            },
+        },
+    });
+    assert.equal(ingestGraphqlText(newRelayJson), 2);
+    assert.equal(getOriginalById('5001')?.text, 'New UI main post');
+    assert.equal(getQuotedOriginalByParentId('5001')?.text, 'New UI quoted & text');
+    assert.equal(getOriginalById('5002')?.lang, 'ja');
+
     clearOrigStore();
+});
+
+test('tweet helpers support 2026 new X UI without data-testid or <time>, nested quote articles, and composer exclusion', () => {
+    const prevLoc = globalThis.location;
+    globalThis.location = { pathname: '/main_user/status/1000000000000000001' };
+
+    const makeNode = (tag, attrs = {}, children = []) => {
+        const node = {
+            nodeType: 1,
+            tagName: tag.toUpperCase(),
+            attrs: { ...attrs },
+            className: attrs.class || '',
+            children: [],
+            parentElement: null,
+            getAttribute: (k) => (k === 'class' ? node.className : (node.attrs[k] ?? null)),
+            hasAttribute: (k) => (k === 'class' ? !!node.className : Object.prototype.hasOwnProperty.call(node.attrs, k)),
+            contains: (other) => {
+                let c = other;
+                while (c) {
+                    if (c === node) return true;
+                    c = c.parentElement;
+                }
+                return false;
+            },
+            matches: (sel) => {
+                const matchSingle = (s) => {
+                    s = s.trim();
+                    if (s === 'article') return node.tagName === 'ARTICLE';
+                    if (s === 'form') return node.tagName === 'FORM';
+                    if (s === 'a') return node.tagName === 'A';
+                    if (s === 'time') return node.tagName === 'TIME';
+                    if (s === '[data-composer]') return node.hasAttribute('data-composer');
+                    if (s === '[role="link"]') return node.getAttribute('role') === 'link';
+                    if (s === '[data-testid="tweetText"]') return node.getAttribute('data-testid') === 'tweetText';
+                    if (s === '.xt-box') return node.className.split(/\s+/).includes('xt-box');
+                    if (s === '.xt-orig-mirror') return node.className.split(/\s+/).includes('xt-orig-mirror');
+                    if (s === '.xt-overlay') return node.className.split(/\s+/).includes('xt-overlay');
+                    if (s === 'a[href*="/status/"]') return node.tagName === 'A' && (node.getAttribute('href') || '').includes('/status/');
+                    if (s.includes('whitespace-pre-wrap')) {
+                        const cls = node.className.split(/\s+/);
+                        return node.tagName === 'DIV' &&
+                            cls.includes('whitespace-pre-wrap') &&
+                            !cls.includes('xt-orig-mirror') &&
+                            node.getAttribute('dir') === 'auto' &&
+                            node.hasAttribute('lang') &&
+                            !!node.closest('article');
+                    }
+                    return false;
+                };
+                return sel.split(',').some(matchSingle);
+            },
+            closest: (sel) => {
+                let c = node;
+                while (c) {
+                    if (c.matches(sel)) return c;
+                    c = c.parentElement;
+                }
+                return null;
+            },
+            querySelectorAll: (sel) => {
+                const out = [];
+                const walk = (cur) => {
+                    for (const ch of cur.children) {
+                        if (ch.matches(sel)) out.push(ch);
+                        walk(ch);
+                    }
+                };
+                walk(node);
+                return out;
+            },
+            querySelector: (sel) => node.querySelectorAll(sel)[0] || null,
+        };
+        for (const ch of children) {
+            ch.parentElement = node;
+            node.children.push(ch);
+        }
+        return node;
+    };
+
+    try {
+        // Detail page reply <article> with no data-testid, no <time>, nested quote <article>, and embedded reply <form><div data-composer="v1">
+        const pastedBodyLink = makeNode('a', { href: '/someone/status/9999999999999999999' });
+        const mainTextSpan = makeNode('span', {});
+        const mainText = makeNode('div', {
+            class: 'max-w-full text-lead whitespace-pre-wrap letterforms-chirp wrap-anywhere',
+            dir: 'auto',
+            lang: 'en',
+        }, [mainTextSpan, pastedBodyLink]);
+
+        const quoteText = makeNode('div', {
+            class: 'max-w-full whitespace-pre-wrap wrap-anywhere',
+            dir: 'auto',
+            lang: 'ja',
+        });
+        const quotePermalink = makeNode('a', { href: '/quoted_user/status/3000000000000000003' });
+        const quoteArticle = makeNode('article', {}, [quoteText, quotePermalink]);
+        const quoteCard = makeNode('div', { role: 'link' }, [quoteArticle]);
+
+        const replyPermalink = makeNode('a', { href: '/reply_user/status/2000000000000000002' });
+        const composerFakeBody = makeNode('div', {
+            class: 'whitespace-pre-wrap wrap-anywhere',
+            dir: 'auto',
+            lang: 'zh',
+        });
+        const composerLink = makeNode('a', { href: '/me/status/8888888888888888888' });
+        const composer = makeNode('div', { 'data-composer': 'v1' }, [composerFakeBody, composerLink]);
+        const form = makeNode('form', {}, [composer]);
+
+        const replyArticle = makeNode('article', { class: 'flex flex-col gap-1' }, [
+            mainText,
+            quoteCard,
+            replyPermalink,
+            form,
+        ]);
+
+        // queryTweetTexts finds main & quote, excludes composerFakeBody
+        assert.deepEqual(queryTweetTexts(replyArticle), [mainText, quoteText]);
+        assert.equal(closestTweetText(mainTextSpan), mainText);
+        assert.equal(closestTweetText(composerFakeBody), null);
+
+        // outerArticleOf climbs out of nested quote <article>
+        assert.equal(outerArticleOf(quoteText), replyArticle);
+
+        // Context & IDs: reply gets 200...002 (NOT detail page 100...001, NOT pasted 999...999), quote gets 300...003
+        const mainCtx = getTweetContext(mainText);
+        assert.equal(mainCtx?.isQuote, false);
+        assert.equal(findTweetId(mainText), '2000000000000000002');
+
+        const quoteCtx = getTweetContext(quoteText);
+        assert.equal(quoteCtx?.isQuote, true);
+        assert.equal(quoteCtx?.box, quoteCard);
+        assert.equal(findTweetId(quoteText), '3000000000000000003');
+    } finally {
+        globalThis.location = prevLoc;
+    }
 });
 
 test('built userscript bundle has valid header, CSS braces, and passes VM smoke test', () => {
@@ -384,6 +550,7 @@ test('built userscript bundle has valid header, CSS braces, and passes VM smoke 
     assert.equal(injectedCss.includes('xt-minimal-bar'), true);
     assert.equal(injectedCss.includes('.xt-brand .xt-icon { flex: none; color: rgba(var(--xt-fg-rgb), .88); }'), true);
     assert.equal(injectedCss.includes('.xt-box[data-state="same"] .xt-brand .xt-icon { color: rgb(var(--xt-success-rgb)); }'), true);
+    assert.equal(injectedCss.includes('article div[data-xt-view="translation"]'), true);
 
     assert.equal(rootDataset.xtTheme, 'light');
     assert.equal(rootDataset.xtCompact, 'off');

@@ -1,4 +1,4 @@
-import { BIO_SEL, CFG_KEY, HOVER_SEL, OWN_SEL, rootEl, TEXT_SEL, VERSION } from './constants.js';
+import { BIO_SEL, CFG_KEY, HOVER_SEL, OWN_SEL, rootEl, VERSION } from './constants.js';
 import { config, sanitize } from './config.js';
 import { debounce, isDetailPage, isEditable } from './dom.js';
 import { installOrigCapture } from './origStore.js';
@@ -8,9 +8,13 @@ import { showToast } from './toast.js';
 import { flushCache, loadPersistedCache } from './cache.js';
 import {
     boxOf,
+    closestTweetText,
     expandMainTweet,
     findNativeTranslateButton,
+    isValidTweetText,
     NATIVE_BTN_RE,
+    outerArticleOf,
+    queryTweetTexts,
     shouldSkip,
     SHOW_MORE_RE,
     textElForButton,
@@ -106,7 +110,7 @@ function onMouseOver(e) {
         }
     }
 
-    const el = target.closest(TEXT_SEL);
+    const el = closestTweetText(target);
     if (!el || el === currentEl) return;
     currentEl = el;
     if (!modifierMatched(e)) return;
@@ -166,7 +170,7 @@ function forceTranslateHovered() {
         return;
     }
     if (el.dataset.xtStatus === 'translating') return;
-    if (!el.matches(TEXT_SEL)) { translateBio(el, { force: true }); return; }
+    if (!isValidTweetText(el)) { translateBio(el, { force: true }); return; }
     // 已有译文时保留缓存，仅重新展示；跳过 / 失败的则强制请求
     const hasResult = el.dataset.xtStatus === 'translated' && !!boxOf(el);
     translateTweet(el, { force: !hasResult });
@@ -248,9 +252,12 @@ function flushMutations() {
 
         const hasKids = n.childElementCount > 0;
         if (config.takeoverNative) {
-            const a = n.closest('article');
+            const a = outerArticleOf(n);
             if (a) articles.add(a);
-            else if (hasKids) n.querySelectorAll('article').forEach((x) => articles.add(x));
+            else if (hasKids) n.querySelectorAll('article').forEach((x) => {
+                const outer = outerArticleOf(x);
+                if (outer) articles.add(outer);
+            });
         }
         if (!needBio &&
             ((config.translateProfileBio && (n.matches(BIO_SEL) || (hasKids && n.querySelector(BIO_SEL)))) ||
@@ -259,8 +266,8 @@ function flushMutations() {
         }
         // 只处理新增节点里的正文：登记自动翻译观察 / 详情页展开主帖，不再每次全页扫描
         if (autoIO || detail) {
-            const texts = n.matches(TEXT_SEL) ? [n] : [];
-            if (hasKids) n.querySelectorAll(TEXT_SEL).forEach((t) => texts.push(t));
+            const texts = isValidTweetText(n) ? [n] : [];
+            if (hasKids) queryTweetTexts(n).forEach((t) => texts.push(t));
             for (const t of texts) {
                 if (autoIO) autoWatch(t);
                 if (detail) expandMainTweet(t);
@@ -315,13 +322,14 @@ function init() {
     document.addEventListener('click', onNativeClick, true);
     // 用户点击推特原生的「显示更多」展开原推文时，联动将对应的译文卡片也全部展开，不进行折叠
     document.addEventListener('click', (e) => {
-        const showMoreBtn = e.target.closest?.('[data-testid="tweet-text-show-more-link"]') ||
-            (e.target.matches?.('button, [role="button"]') && SHOW_MORE_RE.test((e.target.textContent || '').trim()) ? e.target : null);
+        const btnCandidate = e.target?.closest?.('button, [role="button"]');
+        const showMoreBtn = e.target?.closest?.('[data-testid="tweet-text-show-more-link"]') ||
+            (btnCandidate && !btnCandidate.closest('.xt-box') && SHOW_MORE_RE.test((btnCandidate.textContent || '').trim()) ? btnCandidate : null);
         if (showMoreBtn) {
-            const article = showMoreBtn.closest('article');
+            const article = outerArticleOf(showMoreBtn);
             if (article) {
                 setTimeout(() => {
-                    article.querySelectorAll(TEXT_SEL).forEach((t) => {
+                    queryTweetTexts(article).forEach((t) => {
                         t.classList.remove('xt-clamped');
                         const box = boxOf(t);
                         if (box) {
@@ -346,7 +354,7 @@ function init() {
         navRestoreTimer = setTimeout(() => {
             setNavRestoring(false);
             if (pendingNodes.size) { clearTimeout(flushTimer); flushMutations(); }
-            if (getAutoIO()) document.querySelectorAll(TEXT_SEL).forEach(autoWatch);
+            if (getAutoIO()) queryTweetTexts(document).forEach(autoWatch);
             if (config.takeoverNative) takeoverAll();
         }, 500);
     });
