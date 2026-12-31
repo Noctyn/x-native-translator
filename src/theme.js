@@ -72,10 +72,11 @@ export function detectAccent() {
     return lastAccentObj;
 }
 
-// 仅同步由配置决定的根节点标记 (开销极低，配置变更后即可调用)
+// 仅同步由配置与宿主界面版本决定的根节点标记 (开销极低，配置变更后即可调用)
 export function syncRootAttrs() {
     if (!rootEl) return;
     const set = (k, v) => { if (rootEl.dataset[k] !== v) rootEl.dataset[k] = v; };
+    set('xtUi', rootEl.hasAttribute('data-app-version') ? 'xds' : 'classic');
     set('xtStyle', config.style);
     set('xtMotion', motionLevel());
     set('xtTakeover', config.takeoverNative ? 'on' : 'off');

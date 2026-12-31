@@ -650,7 +650,10 @@ test('built userscript bundle has valid header, CSS braces, and passes VM smoke 
     assert.equal(injectedCss.includes('.xt-brand .xt-icon { flex: none; color: rgba(var(--xt-fg-rgb), .88); }'), true);
     assert.equal(injectedCss.includes('.xt-box[data-state="same"] .xt-brand .xt-icon { color: rgb(var(--xt-success-rgb)); }'), true);
     assert.equal(injectedCss.includes('article div[data-xt-view="translation"]'), true);
+    assert.equal(injectedCss.includes(':root[data-xt-ui="xds"] article .xt-box'), true);
+    assert.equal(injectedCss.includes(':root[data-xt-ui="xds"] .xt-panel'), true);
 
+    assert.equal(rootDataset.xtUi, 'classic');
     assert.equal(rootDataset.xtTheme, 'light');
     assert.equal(rootDataset.xtCompact, 'off');
     assert.equal(rootStyle.get('--xt-accent-rgb'), '255, 212, 0');
