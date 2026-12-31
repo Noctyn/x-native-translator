@@ -77,7 +77,7 @@ export function ingestGraphqlText(text) {
                 setBounded(origById, node.rest_id, {
                     id: node.rest_id,
                     text: displayText,
-                    lang: meta.lang || node.lang || '',
+                    lang: meta.lang || node.legacy?.lang || node.details?.lang || node.lang || '',
                 });
                 count++;
             }
@@ -152,6 +152,27 @@ export function installOrigCapture() {
         : (typeof window !== 'undefined' ? window : null);
     if (!pageWin || pageWin.__xtGqlHooked) return;
     pageWin.__xtGqlHooked = true;
+
+    // 新版 TanStack Start SSR 通过自定义事件与内联 JSON script 推送首屏 GraphQL 数据
+    try {
+        const doc = pageWin.document;
+        if (doc?.addEventListener) {
+            doc.addEventListener('x-web:graphql-request-stream', (ev) => {
+                try {
+                    if (typeof ev?.detail === 'string') ingestGraphqlText(ev.detail);
+                } catch (_) { /* ignore */ }
+            });
+            const scanStreams = () => {
+                try {
+                    doc.querySelectorAll('script[data-graphql-request-stream]').forEach((s) => {
+                        if (s.textContent) ingestGraphqlText(s.textContent);
+                    });
+                } catch (_) { /* ignore */ }
+            };
+            scanStreams();
+            if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', scanStreams, { once: true });
+        }
+    } catch (_) { /* ignore */ }
 
     // 兼容经典同源 /i/api/graphql/ 与 2026 新版 api.x.com/graphql/
     const isGqlUrl = (u) => typeof u === 'string' && /(?:\/i\/api|api\.x\.com)\/graphql\//.test(u);

@@ -111,8 +111,11 @@ export function refreshTheme(force = true) {
 }
 
 export function observeTheme() {
-    // 尾部防抖：X 切换主题时 body 的 style / class 会连续变化，合并为一次重算且保证拿到最终状态
+    // 尾部防抖：X 切换主题时 body / html 的 style / class 会连续变化，合并为一次重算且保证拿到最终状态
     const run = debounce(() => requestAnimationFrame(() => refreshTheme()), 120);
     new MutationObserver(run).observe(document.body, { attributes: true, attributeFilter: ['style', 'class'] });
+    if (rootEl && rootEl !== document.body) {
+        new MutationObserver(run).observe(rootEl, { attributes: true, attributeFilter: ['style', 'class', 'data-theme'] });
+    }
     try { reducedMQ.addEventListener?.('change', () => refreshTheme()); } catch (_) { /* ignore */ }
 }

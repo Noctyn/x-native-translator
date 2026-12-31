@@ -1,4 +1,4 @@
-import { BIO_SEL, CFG_KEY, HOVER_SEL, OWN_SEL, rootEl, VERSION } from './constants.js';
+import { BIO_SEL, CFG_KEY, HOVER_SEL, NEW_BIO_SEL, OWN_SEL, rootEl, VERSION } from './constants.js';
 import { config, sanitize } from './config.js';
 import { debounce, isDetailPage, isEditable } from './dom.js';
 import { installOrigCapture } from './origStore.js';
@@ -11,6 +11,7 @@ import {
     closestTweetText,
     expandMainTweet,
     findNativeTranslateButton,
+    isNewUiBioEl,
     isValidTweetText,
     NATIVE_BTN_RE,
     outerArticleOf,
@@ -103,8 +104,12 @@ function onMouseOver(e) {
     hoverBox = target.closest('.xt-box');
     if (config.translateHoverCard && target.closest(HOVER_SEL)) scheduleBioScan();
     if (config.translateProfileBio) {
-        const bio = target.closest(BIO_SEL);
+        const bio = target.closest(BIO_SEL) || (() => {
+            const nb = target.closest(NEW_BIO_SEL);
+            return nb && isNewUiBioEl(nb) ? nb : null;
+        })();
         if (bio) {
+            if (!bio.matches(BIO_SEL)) bio.dataset.xtSlot = 'bio';
             if (movedSinceScroll) translateBio(bio);
             return;
         }
@@ -260,7 +265,7 @@ function flushMutations() {
             });
         }
         if (!needBio &&
-            ((config.translateProfileBio && (n.matches(BIO_SEL) || (hasKids && n.querySelector(BIO_SEL)))) ||
+            ((config.translateProfileBio && (n.matches(BIO_SEL) || isNewUiBioEl(n) || (hasKids && (n.querySelector(BIO_SEL) || n.querySelector(NEW_BIO_SEL))))) ||
                 (config.translateHoverCard && (n.matches(HOVER_SEL) || (hasKids && n.querySelector(HOVER_SEL)))))) {
             needBio = true;
         }

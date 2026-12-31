@@ -189,7 +189,7 @@ export function setState(box, state) {
 // 译文容器所处位置：悬浮名片 / 个人主页简介 / 推文
 export function slotOf(el) {
     if (el.closest(HOVER_SEL)) return 'hoverCard';
-    if (el.matches(BIO_SEL) || el.closest('[data-testid="UserProfileHeader_Items"]')) return 'bio';
+    if (el.matches(BIO_SEL) || el.dataset?.xtSlot === 'bio' || el.closest('[data-testid="UserProfileHeader_Items"]')) return 'bio';
     return 'tweet';
 }
 

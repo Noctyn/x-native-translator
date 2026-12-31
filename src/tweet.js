@@ -1,4 +1,4 @@
-import { BIO_SEL, CELL_SEL, COMPOSER_EXCL_SEL, HOVER_SEL, TEXT_SEL } from './constants.js';
+import { BIO_SEL, CELL_SEL, COMPOSER_EXCL_SEL, HOVER_SEL, NEW_BIO_SEL, QUOTE_BOX_SEL, TEXT_SEL } from './constants.js';
 import { config } from './config.js';
 import { isDetailPage } from './dom.js';
 import { resolveTargetLang } from './api.js';
@@ -89,9 +89,9 @@ export function outerArticleOf(node) {
 
 export function quoteBoxOf(node, article) {
     if (!node || !article) return null;
-    const linkBox = node.parentElement ? node.parentElement.closest('[role="link"]') : null;
+    const linkBox = node.parentElement ? node.parentElement.closest(QUOTE_BOX_SEL) : null;
     if (linkBox && linkBox !== article && article.contains(linkBox)) return linkBox;
-    // 新版 UI 中引用帖可能直接嵌套 <article> (无 role="link")
+    // 新版 UI 中引用帖可能直接嵌套 <article> (无 role="link" / .embedded-tweet)
     const innerArt = node.closest?.('article');
     if (innerArt && innerArt !== article && article.contains(innerArt)) return innerArt;
     return null;
@@ -113,7 +113,9 @@ export function scopedAll(ctx, selector) {
 }
 
 export const idFromHref = (a) => {
-    const href = typeof a === 'string' ? a : a?.getAttribute?.('href');
+    const href = typeof a === 'string'
+        ? a
+        : (a?.getAttribute?.('href') || a?.getAttribute?.('data-href'));
     return href?.match(/\/status\/(\d+)/)?.[1] || null;
 };
 
@@ -135,6 +137,11 @@ export function findMainTweetId(article) {
     const exactLink = links.find((a) => EXACT_STATUS_RE.test(a.getAttribute('href') || ''));
     if (exactLink) return idFromHref(exactLink);
 
+    // 新版 UI 时间线常把推文永久链接放在 <article> 外层包装容器的 data-href 属性上
+    const outerHrefEl = article.parentElement?.closest?.('[data-href*="/status/"]');
+    const fromOuter = idFromHref(outerHrefEl);
+    if (fromOuter) return fromOuter;
+
     for (const a of links) {
         const id = idFromHref(a);
         if (id) return id;
@@ -151,12 +158,15 @@ export function findTweetId(el) {
 
     if (ctx.isQuote) {
         if (!ctx.box) return null;
+        // 新版 .embedded-tweet 容器自带 data-href="/user/status/<id>"
+        const fromBox = idFromHref(ctx.box);
+        if (fromBox) return fromBox;
         const links = Array.from(ctx.box.querySelectorAll('a[href*="/status/"]'))
             .filter((a) => !isExcludedLink(a, null));
         const exact = links.find((a) => EXACT_STATUS_RE.test(a.getAttribute('href') || ''));
         if (exact) return idFromHref(exact);
         const timeA = ctx.box.querySelector('time')?.closest('a');
-        return idFromHref(timeA) || idFromHref(links[0]) || idFromHref(ctx.box) || null;
+        return idFromHref(timeA) || idFromHref(links[0]) || null;
     }
 
     return findMainTweetId(ctx.article);
@@ -228,7 +238,9 @@ export function langName(code) {
 // 常见界面语言的文案；其他语言可自行往正则里补充
 export const NATIVE_BTN_RE = /^(显示翻译|翻译帖子|翻译推文|顯示翻譯|翻譯貼文|Show translation|Translate post|Translate Tweet|ポストを翻訳|ツイートを翻訳|翻訳を表示|번역 보기|게시물 번역하기|Mostrar traducción|Traducir publicación|Afficher la traduction|Traduire le post|Übersetzung anzeigen|Post übersetzen|Показать перевод|Перевести пост)$/i;
 export const NATIVE_ORIG_BTN_RE = /^(显示原文|顯示原文|Show original|原文を表示|オリジナルを表示|원문 보기|Mostrar original|Afficher l'original|Original anzeigen|Показать оригинал)$/i;
+export const NATIVE_ORIG_STRIP_RE = /显示原文|顯示原文|Show original|原文を表示|オリジナルを表示|원문 보기|Mostrar original|Afficher l'original|Original anzeigen|Показать оригинал/gi;
 export const NATIVE_HEADER_RE = /(?:翻译自|翻譯自|Translated from|翻訳:|번역:|Traducido de|Traduit de|Übersetzt aus|Переведено с)\s*([^\s·\n]+)/i;
+export const NATIVE_RATE_RE = /^(?:评价此翻译|評價此翻譯|Rate this translation|この翻訳を評価|이 번역 평가|Califica esta traducción|Évaluer cette traduction|Diese Übersetzung bewerten|Оценить этот перевод)/i;
 export const NATIVE_HINT_RE = /翻译|翻譯|翻訳|번역|[Tt]ranslat|[Tt]raduc|[Tt]raduit|[Üü]bersetz|перевод|перевед/;
 export const SHOW_MORE_RE = /^(显示更多|顯示更多|Show more|さらに表示|もっと見る|더 보기|Mostrar más|Afficher plus|Mehr anzeigen|Показать ещё)$/i;
 
@@ -239,13 +251,60 @@ export function findNativeTranslateButton(el) {
         .find((b) => !b.closest('.xt-box') && NATIVE_BTN_RE.test((b.textContent || '').trim())) || null;
 }
 
-// 只隐藏「体积合理」的官方栏位，避免误伤包含整条推文的大容器
-export const isBarSized = (n) => !!n && !n.querySelector(TEXT_SEL) && (n.textContent || '').length <= 80;
+// 只隐藏「体积合理」的官方栏位，避免误伤包含整条推文或作者头的大容器
+export const isBarSized = (n) => !!n &&
+    !n.querySelector(TEXT_SEL) &&
+    !n.querySelector('a[href], time, [data-post-avatar], [data-engagement-action]') &&
+    (n.textContent || '').length <= 80;
 export const markNative = (n) => { if (n && !n.hasAttribute('data-xt-native')) n.setAttribute('data-xt-native', 'hide'); };
 export const unmarkNative = (n) => { if (n && n.hasAttribute('data-xt-native')) n.removeAttribute('data-xt-native'); };
 
+// 新版 UI 中官方翻译栏常由内层 flex div (含「翻译自 xx」与「显示原文」) + 兄弟齿轮按钮 (aria-label="关于自动翻译") 组成；
+// 向上合并到仍满足 isBarSized 的最外层栏位，避免漏掉孤立的 ⚙ 按钮
+export function promoteNativeBar(el, article) {
+    let cur = el;
+    while (cur && cur !== article && cur.parentElement && cur.parentElement !== article && isBarSized(cur.parentElement)) {
+        cur = cur.parentElement;
+    }
+    return cur;
+}
+
 export function isNativeHeaderBar(bar) {
-    return !bar.closest('.xt-box') && isBarSized(bar) && bar.querySelector('svg') && NATIVE_HEADER_RE.test(bar.textContent || '');
+    return !!bar && !bar.closest('.xt-box') && isBarSized(bar) && !!bar.querySelector('svg') && NATIVE_HEADER_RE.test(bar.textContent || '');
+}
+
+// 同时查找经典 div[dir="ltr"] 与新版无 dir 属性的官方「翻译自 xx」栏
+export function findNativeHeaderBars(article) {
+    if (!article) return [];
+    const seen = new Set();
+    const out = [];
+    for (const span of article.querySelectorAll('span')) {
+        if (span.closest('.xt-box') || span.closest(COMPOSER_EXCL_SEL)) continue;
+        if (!NATIVE_HEADER_RE.test(span.textContent || '')) continue;
+        let cur = span.parentElement;
+        while (cur && cur !== article && !isNativeHeaderBar(cur)) cur = cur.parentElement;
+        if (!cur || cur === article) continue;
+        const bar = promoteNativeBar(cur, article);
+        if (bar && !seen.has(bar)) {
+            seen.add(bar);
+            out.push(bar);
+        }
+    }
+    for (const bar of article.querySelectorAll('div[dir="ltr"]')) {
+        if (!isNativeHeaderBar(bar)) continue;
+        const top = promoteNativeBar(bar, article);
+        if (top && !seen.has(top)) {
+            seen.add(top);
+            out.push(top);
+        }
+    }
+    return out.filter((b) => !out.some((other) => other !== b && other.contains(b)));
+}
+
+export function extractNativeSourceLang(bar, fallbackLang) {
+    const headerText = (bar?.textContent || '').replace(NATIVE_ORIG_STRIP_RE, '').trim();
+    const m = headerText.match(NATIVE_HEADER_RE);
+    return (m && m[1]) ? m[1].trim() : langName(fallbackLang);
 }
 
 // 为官方「翻译自 xx」栏找到对应的推文正文
@@ -254,7 +313,7 @@ export function findTextElForBar(bar, article) {
     let curr = bar;
     while (curr && curr !== article) {
         const t = curr.parentElement?.querySelector(TEXT_SEL);
-        if (t) return t;
+        if (t && !t.closest?.(COMPOSER_EXCL_SEL)) return t;
         curr = curr.parentElement;
     }
     return null;
@@ -264,29 +323,34 @@ export function findTextElForBar(bar, article) {
 export function hideNativeTranslateBar(article, includeShowBtn = false) {
     if (!article) return;
     for (const b of article.querySelectorAll('button, [role="button"]')) {
-        if (b.closest('.xt-box')) continue;
+        if (b.closest('.xt-box') || b.closest(COMPOSER_EXCL_SEL)) continue;
         const t = (b.textContent || '').trim();
         const isShow = NATIVE_BTN_RE.test(t);
         if (NATIVE_ORIG_BTN_RE.test(t) || (includeShowBtn && isShow)) {
-            const bar = b.closest('div[dir="ltr"]') || b.parentElement;
-            markNative(isBarSized(bar) ? bar : b);
+            const rawBar = b.closest('div[dir="ltr"]') || b.parentElement;
+            const bar = isBarSized(rawBar) ? promoteNativeBar(rawBar, article) : null;
+            markNative(bar || b);
         }
     }
-    // 官方「评价此翻译：👍 👎」残留栏：直接取按钮父容器，避免外层无 dir="ltr" 时向上误查到大容器
+    // 官方「评价此翻译：👍 👎」残留栏：兼容经典 thumbsUpVoteButton 与新版无 data-testid 的 span[role="status"]
     const thumbBtn = article.querySelector('button[data-testid="thumbsUpVoteButton"], button[data-testid="thumbsDownVoteButton"]');
     if (thumbBtn) {
-        const wrap = thumbBtn.parentElement;
+        const wrap = promoteNativeBar(thumbBtn.parentElement, article);
         if (isBarSized(wrap)) markNative(wrap);
     }
-    // 静态的「翻译自 xx」栏 (带 Grok 图标，无按钮)：仅在对应的正文已接管挂载了卡片时才隐藏；未接管时保留原生提示！
-    for (const bar of article.querySelectorAll('div[dir="ltr"]')) {
-        if (isNativeHeaderBar(bar)) {
-            const textEl = findTextElForBar(bar, article);
-            if (textEl && (textEl.dataset.xtStatus === 'translated' || boxOf(textEl))) {
-                markNative(bar);
-            } else {
-                unmarkNative(bar);
-            }
+    for (const s of article.querySelectorAll('span[role="status"], span')) {
+        if (s.closest('.xt-box') || s.closest(COMPOSER_EXCL_SEL)) continue;
+        if (!NATIVE_RATE_RE.test((s.textContent || '').trim())) continue;
+        const wrap = promoteNativeBar(s.parentElement, article);
+        if (isBarSized(wrap) && wrap.querySelector('button, [role="button"]')) markNative(wrap);
+    }
+    // 静态的「翻译自 xx」栏 (带 Grok 图标，可能无按钮)：仅在对应的正文已接管挂载了卡片时才隐藏；未接管时保留原生提示！
+    for (const bar of findNativeHeaderBars(article)) {
+        const textEl = findTextElForBar(bar, article);
+        if (textEl && (textEl.dataset.xtStatus === 'translated' || boxOf(textEl))) {
+            markNative(bar);
+        } else {
+            unmarkNative(bar);
         }
     }
 }
@@ -294,12 +358,14 @@ export function hideNativeTranslateBar(article, includeShowBtn = false) {
 // 标记并隐藏当前这一段正文对应的官方「显示翻译」按钮 (接管开启时)
 export function hideNativeButtonFor(el) {
     if (!config.takeoverNative) return;
+    const article = outerArticleOf(el);
     const btn = findNativeTranslateButton(el);
     if (btn) {
-        const bar = btn.closest('div[dir="ltr"]');
-        markNative(isBarSized(bar) ? bar : btn);
+        const rawBar = btn.closest('div[dir="ltr"]') || btn.parentElement;
+        const bar = isBarSized(rawBar) ? promoteNativeBar(rawBar, article) : null;
+        markNative(bar || btn);
     }
-    hideNativeTranslateBar(outerArticleOf(el));
+    hideNativeTranslateBar(article);
 }
 
 // 点击官方「显示翻译」按钮时，定位该按钮所属的那一段正文 (主推文或引用推文)
@@ -419,9 +485,24 @@ function findHoverBioHeuristic(card) {
     return null;
 }
 
+export function isNewUiBioEl(el) {
+    if (!el || el.nodeType !== 1 || !el.matches?.(NEW_BIO_SEL)) return false;
+    if (el.closest('article, section, aside, form, [data-composer], .xt-box, .xt-overlay')) return false;
+    return !!screenNameFromPath();
+}
+
 export function getBioElements() {
     // 用户列表 (粉丝 / 关注 / 搜索) 里的简介数量很多，只在悬停时翻译，不参与批量扫描
     const list = Array.from(document.querySelectorAll(BIO_SEL)).filter((b) => !b.closest(CELL_SEL));
+    // 新版 UI 个人主页简介 (无 data-testid="UserDescription")
+    if (screenNameFromPath()) {
+        for (const el of document.querySelectorAll(NEW_BIO_SEL)) {
+            if (isNewUiBioEl(el) && !list.includes(el)) {
+                el.dataset.xtSlot = 'bio';
+                list.push(el);
+            }
+        }
+    }
     document.querySelectorAll(HOVER_SEL).forEach((card) => {
         if (card.querySelector('.xt-box') || card.querySelector(BIO_SEL)) return;
         const found = findHoverBioHeuristic(card);

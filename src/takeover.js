@@ -5,16 +5,15 @@ import { getOriginalById, getQuotedOriginalByParentId, readOriginalFromFiber } f
 import {
     boxOf,
     expandIfTruncated,
+    extractNativeSourceLang,
     findMainTweetId,
+    findNativeHeaderBars,
     findTextElForBar,
     findTweetId,
     getTweetContext,
     hideNativeTranslateBar,
     isAlreadyTarget,
-    isNativeHeaderBar,
-    langName,
     markNative,
-    NATIVE_HEADER_RE,
     NATIVE_HINT_RE,
     NATIVE_ORIG_BTN_RE,
     queryTweetTexts,
@@ -144,23 +143,24 @@ export function takeoverNativeTranslation(article, force = false) {
         const r = article.getBoundingClientRect();
         if (r.top < -4 || r.top >= window.innerHeight) return;
     }
-    // 快速预检：若该推文内所有正文段落都已经处理过且没有未隐藏的官方栏，直接退出，不被自己的卡片反复触发深扫
-    const hasUnprocessed = queryTweetTexts(article).some(
-        (t) => !t.dataset.xtStatus && !boxOf(t)
-    );
-    if (!hasUnprocessed && !article.querySelector('div[dir="ltr"]:not([data-xt-native="hide"])')) {
-        return;
-    }
-
     const text = article.textContent || '';
     // 快速预检：整条推文里连「翻译」字样都没有，就无需深入扫描
     if (!NATIVE_HINT_RE.test(text)) { takeoverSig.set(article, text.length); return; }
+
+    // 快速预检：若该推文内所有正文段落都已经处理过、官方栏已隐藏且文本无变化，直接退出
+    const hasUnprocessed = queryTweetTexts(article).some(
+        (t) => !t.dataset.xtStatus && !boxOf(t)
+    );
+    const nativeBars = findNativeHeaderBars(article);
+    if (!hasUnprocessed && !nativeBars.some((b) => b.getAttribute('data-xt-native') !== 'hide') &&
+        !force && takeoverSig.get(article) === text.length) {
+        return;
+    }
     if (!force && takeoverSig.get(article) === text.length) return;
     takeoverSig.set(article, text.length);
     hideNativeTranslateBar(article);
 
-    const bars = Array.from(article.querySelectorAll('div[dir="ltr"]')).filter(isNativeHeaderBar);
-    for (const bar of bars) {
+    for (const bar of nativeBars) {
         const tweetTextEl = findTextElForBar(bar, article);
         if (!tweetTextEl || tweetTextEl.dataset.xtStatus === 'translated' || tweetTextEl.dataset.xtStatus === 'pending' || boxOf(tweetTextEl)) continue;
 
@@ -177,12 +177,7 @@ export function takeoverNativeTranslation(article, force = false) {
             const orig = resolveOriginalForEl(tweetTextEl, article);
             if (orig && orig.text && normText(orig.text) !== normText(translatedText)) {
                 markNative(bar);
-                const langSpan = bar.querySelector('span');
-                const headerText = (langSpan ? langSpan.textContent : bar.textContent || '')
-                    .replace(/显示原文|顯示原文|Show original|原文を表示/g, '')
-                    .trim();
-                const m = headerText.match(NATIVE_HEADER_RE);
-                const srcName = m && m[1] ? m[1].trim() : langName(orig.lang || tweetTextEl.getAttribute('lang'));
+                const srcName = extractNativeSourceLang(bar, orig.lang || tweetTextEl.getAttribute('lang'));
                 const realId = orig.id || findTweetId(tweetTextEl);
                 const box = withScrollComp(article, () => {
                     mountOriginalMirror(tweetTextEl, orig.text, orig.lang);
@@ -202,12 +197,7 @@ export function takeoverNativeTranslation(article, force = false) {
         }
 
         markNative(bar);
-        const langSpan = bar.querySelector('span');
-        const headerText = (langSpan ? langSpan.textContent : bar.textContent || '')
-            .replace(/显示原文|顯示原文|Show original|原文を表示/g, '')
-            .trim();
-        const m = headerText.match(NATIVE_HEADER_RE);
-        const srcName = m && m[1] ? m[1].trim() : langName(tweetTextEl.getAttribute('lang'));
+        const srcName = extractNativeSourceLang(bar, tweetTextEl.getAttribute('lang'));
 
         if (origBtn) {
             tweetTextEl.dataset.xtStatus = 'pending';
@@ -217,7 +207,7 @@ export function takeoverNativeTranslation(article, force = false) {
             const index = queryTweetTexts(article).indexOf(tweetTextEl);
             try { origBtn.click(); } catch (_) { /* ignore */ }
             setTimeout(() => {
-                hideNativeTranslateBar(article);
+                hideNativeTranslateBar(article, true);
                 const target = tweetTextEl.isConnected ? tweetTextEl : queryTweetTexts(article)[index];
                 if (target && !boxOf(target)) {
                     let wasTruncated = hadShowMore;

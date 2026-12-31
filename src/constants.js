@@ -6,11 +6,13 @@ export const VERSION = (typeof GM_info !== 'undefined' && GM_info?.script?.versi
 
 export const rootEl = typeof document !== 'undefined' ? document.documentElement : null;
 
-// 同时兼容经典 UI ([data-testid="tweetText"]) 与 2026 XDS 新版 UI (移除 data-testid 后的 article 正文容器)
-export const TEXT_SEL = '[data-testid="tweetText"], article div.whitespace-pre-wrap[dir="auto"][lang]:not(.xt-orig-mirror)';
+// 同时兼容经典 UI ([data-testid="tweetText"]) 与 2026 XDS 新版 UI (无论原文带 lang 还是官方自动译文不带 lang)
+export const TEXT_SEL = '[data-testid="tweetText"], article div.whitespace-pre-wrap[dir="auto"]:not(.xt-orig-mirror)';
 export const BIO_SEL = '[data-testid="UserDescription"]';
-export const HOVER_SEL = ':is([data-testid="HoverCard"], [data-testid="hoverCardParent"])';
+export const NEW_BIO_SEL = 'main div.whitespace-pre-wrap.wrap-anywhere[dir="auto"]:not(.letterforms-chirp):not(.xt-orig-mirror)';
+export const HOVER_SEL = ':is([data-testid="HoverCard"], [data-testid="hoverCardParent"], [data-base-ui-portal] [role="presentation"][data-side])';
 export const CELL_SEL = '[data-testid="UserCell"]';
+export const QUOTE_BOX_SEL = '[role="link"], .embedded-tweet';
 export const OWN_SEL = '.xt-box, .xt-overlay, .xt-toast-host, .xt-expand-btn, .xt-orig-mirror';
 // 排除回复编辑器 (新版详情页将 <form><div data-composer> 嵌在同一 <article> 内) 与脚本自身容器
 export const COMPOSER_EXCL_SEL = 'form, [data-composer], .xt-box, .xt-orig-mirror, .xt-overlay';

@@ -12,8 +12,12 @@ import { computeAccentContrast } from '../src/theme.js';
 import {
     cleanText,
     closestTweetText,
+    extractNativeSourceLang,
+    findNativeHeaderBars,
+    findTextElForBar,
     findTweetId,
     getTweetContext,
+    hideNativeTranslateBar,
     isAlreadyTarget,
     isTextChinese,
     outerArticleOf,
@@ -262,12 +266,13 @@ test('origStore decodes entities, slices display_text_range, and recovers quoted
     assert.equal(getQuotedOriginalByParentId('2001')?.text, 'Quoted foreign text & link');
     assert.equal(getQuotedOriginalByParentId('2001')?.lang, 'en');
 
-    // New 2026 X Relay GraphQL schema (details.full_text + quoted_tweet_results)
+    // New 2026 X Relay GraphQL schema (details.full_text + legacy.lang + quoted_tweet_results)
     const newRelayJson = JSON.stringify({
         data: {
             post: {
                 rest_id: '5001',
-                details: { full_text: 'New UI main post', lang: 'en' },
+                details: { full_text: 'New UI main post' },
+                legacy: { lang: 'tr' },
                 quoted_tweet_results: {
                     result: {
                         rest_id: '5002',
@@ -279,6 +284,7 @@ test('origStore decodes entities, slices display_text_range, and recovers quoted
     });
     assert.equal(ingestGraphqlText(newRelayJson), 2);
     assert.equal(getOriginalById('5001')?.text, 'New UI main post');
+    assert.equal(getOriginalById('5001')?.lang, 'tr');
     assert.equal(getQuotedOriginalByParentId('5001')?.text, 'New UI quoted & text');
     assert.equal(getOriginalById('5002')?.lang, 'ja');
 
@@ -289,15 +295,30 @@ test('tweet helpers support 2026 new X UI without data-testid or <time>, nested 
     const prevLoc = globalThis.location;
     globalThis.location = { pathname: '/main_user/status/1000000000000000001' };
 
-    const makeNode = (tag, attrs = {}, children = []) => {
+    const makeNode = (tag, attrs = {}, children = [], text = '') => {
         const node = {
             nodeType: 1,
             tagName: tag.toUpperCase(),
             attrs: { ...attrs },
+            dataset: {},
             className: attrs.class || '',
             children: [],
             parentElement: null,
+            _text: text,
+            get textContent() {
+                return node._text + node.children.map((c) => c.textContent).join('');
+            },
+            get nextElementSibling() {
+                if (!node.parentElement) return null;
+                const i = node.parentElement.children.indexOf(node);
+                return i >= 0 ? (node.parentElement.children[i + 1] || null) : null;
+            },
             getAttribute: (k) => (k === 'class' ? node.className : (node.attrs[k] ?? null)),
+            setAttribute: (k, v) => {
+                if (k === 'class') node.className = String(v);
+                else node.attrs[k] = String(v);
+            },
+            removeAttribute: (k) => { delete node.attrs[k]; },
             hasAttribute: (k) => (k === 'class' ? !!node.className : Object.prototype.hasOwnProperty.call(node.attrs, k)),
             contains: (other) => {
                 let c = other;
@@ -314,20 +335,33 @@ test('tweet helpers support 2026 new X UI without data-testid or <time>, nested 
                     if (s === 'form') return node.tagName === 'FORM';
                     if (s === 'a') return node.tagName === 'A';
                     if (s === 'time') return node.tagName === 'TIME';
+                    if (s === 'div') return node.tagName === 'DIV';
+                    if (s === 'span') return node.tagName === 'SPAN';
+                    if (s === 'svg') return node.tagName === 'SVG';
+                    if (s === 'button') return node.tagName === 'BUTTON';
+                    if (s === 'div[dir="ltr"]') return node.tagName === 'DIV' && node.getAttribute('dir') === 'ltr';
+                    if (s === 'span[role="status"]') return node.tagName === 'SPAN' && node.getAttribute('role') === 'status';
                     if (s === '[data-composer]') return node.hasAttribute('data-composer');
+                    if (s === '[data-post-avatar]') return node.hasAttribute('data-post-avatar');
+                    if (s === '[data-engagement-action]') return node.hasAttribute('data-engagement-action');
                     if (s === '[role="link"]') return node.getAttribute('role') === 'link';
+                    if (s === '[role="button"]') return node.getAttribute('role') === 'button';
+                    if (s === '.embedded-tweet') return node.className.split(/\s+/).includes('embedded-tweet');
                     if (s === '[data-testid="tweetText"]') return node.getAttribute('data-testid') === 'tweetText';
+                    if (s === 'button[data-testid="thumbsUpVoteButton"]') return node.tagName === 'BUTTON' && node.getAttribute('data-testid') === 'thumbsUpVoteButton';
+                    if (s === 'button[data-testid="thumbsDownVoteButton"]') return node.tagName === 'BUTTON' && node.getAttribute('data-testid') === 'thumbsDownVoteButton';
                     if (s === '.xt-box') return node.className.split(/\s+/).includes('xt-box');
                     if (s === '.xt-orig-mirror') return node.className.split(/\s+/).includes('xt-orig-mirror');
                     if (s === '.xt-overlay') return node.className.split(/\s+/).includes('xt-overlay');
+                    if (s === 'a[href]') return node.tagName === 'A' && node.hasAttribute('href');
                     if (s === 'a[href*="/status/"]') return node.tagName === 'A' && (node.getAttribute('href') || '').includes('/status/');
+                    if (s === '[data-href*="/status/"]') return (node.getAttribute('data-href') || '').includes('/status/');
                     if (s.includes('whitespace-pre-wrap')) {
                         const cls = node.className.split(/\s+/);
                         return node.tagName === 'DIV' &&
                             cls.includes('whitespace-pre-wrap') &&
                             !cls.includes('xt-orig-mirror') &&
                             node.getAttribute('dir') === 'auto' &&
-                            node.hasAttribute('lang') &&
                             !!node.closest('article');
                     }
                     return false;
@@ -415,6 +449,71 @@ test('tweet helpers support 2026 new X UI without data-testid or <time>, nested 
         assert.equal(quoteCtx?.isQuote, true);
         assert.equal(quoteCtx?.box, quoteCard);
         assert.equal(findTweetId(quoteText), '3000000000000000003');
+
+        // Live 2026 XDS timeline auto-translated tweet (NO lang attr, NO dir="ltr" bar + sibling gear button, .embedded-tweet data-href quote, outer data-href wrapper, and new feedback bar)
+        const autoTransText = makeNode('div', {
+            class: 'max-w-full text-body whitespace-pre-wrap letterforms-chirp wrap-anywhere',
+            dir: 'auto',
+        }, [], '🇨🇳 中国的真实大小');
+        const grokSvg = makeNode('svg', {});
+        const grokSpan = makeNode('span', {}, [grokSvg]);
+        const fromSpan = makeNode('span', {}, [], '翻译自 土耳其语');
+        const origBtn = makeNode('button', { type: 'button' }, [makeNode('span', {}, [], '显示原文')]);
+        const innerBar = makeNode('div', { class: 'flex min-h-[1lh] items-center gap-1' }, [grokSpan, fromSpan, origBtn]);
+        const gearBtn = makeNode('button', { type: 'button', 'aria-label': '关于自动翻译' }, [makeNode('svg', {})]);
+        const outerBar = makeNode('div', { class: 'flex items-center' }, [innerBar, gearBtn]);
+
+        const rateStatus = makeNode('span', { role: 'status' }, [], '评价此翻译：');
+        const rateBar = makeNode('div', { class: 'flex items-center gap-1' }, [
+            rateStatus,
+            makeNode('button', { type: 'button', 'aria-label': '易于理解' }),
+            makeNode('button', { type: 'button', 'aria-label': '令人困惑或不清楚' }),
+        ]);
+
+        const embQuoteText = makeNode('div', {
+            class: 'max-w-full whitespace-pre-wrap letterforms-chirp wrap-anywhere',
+            dir: 'auto',
+            lang: 'en',
+        }, [], 'Quoted post text');
+        const embQuoteArt = makeNode('article', {}, [embQuoteText]);
+        const embQuoteWrap = makeNode('div', {
+            class: 'rounded-2xl border embedded-tweet cursor-pointer',
+            'data-href': '/congressdj/status/4000000000000000004',
+        }, [
+            makeNode('a', { 'aria-hidden': 'true', href: '/congressdj/status/4000000000000000004' }),
+            embQuoteArt,
+        ]);
+
+        const bodyCol = makeNode('div', { class: 'flex flex-col gap-0.5' }, [
+            makeNode('div', {}, [makeNode('a', { href: '/borabuyukbaran' }, [], 'Bora')]),
+            outerBar,
+            autoTransText,
+            rateBar,
+            embQuoteWrap,
+        ]);
+        const xdsArticle = makeNode('article', { class: 'flex flex-col gap-1', role: 'none' }, [bodyCol]);
+        const timelineEntry = makeNode('div', {
+            class: 'group/entry cursor-pointer',
+            'data-href': '/borabuyukbaran/status/5000000000000000005',
+        }, [xdsArticle]);
+
+        // Auto-translated text without lang still matches & resolves ID from outer data-href wrapper
+        assert.deepEqual(queryTweetTexts(xdsArticle), [autoTransText, embQuoteText]);
+        assert.equal(findTweetId(autoTransText), '5000000000000000005');
+        assert.equal(findTweetId(embQuoteText), '4000000000000000004');
+        assert.equal(timelineEntry.getAttribute('data-href'), '/borabuyukbaran/status/5000000000000000005');
+
+        // Native header bar promotes to outerBar (including gearBtn), extracts language despite leading <svg> span, and finds autoTransText
+        const bars = findNativeHeaderBars(xdsArticle);
+        assert.deepEqual(bars, [outerBar]);
+        assert.equal(extractNativeSourceLang(bars[0], ''), '土耳其语');
+        assert.equal(findTextElForBar(bars[0], xdsArticle), autoTransText);
+
+        // Once translated, hideNativeTranslateBar hides outerBar (including gearBtn) AND new-UI rateBar
+        autoTransText.dataset.xtStatus = 'translated';
+        hideNativeTranslateBar(xdsArticle);
+        assert.equal(outerBar.getAttribute('data-xt-native'), 'hide');
+        assert.equal(rateBar.getAttribute('data-xt-native'), 'hide');
     } finally {
         globalThis.location = prevLoc;
     }
