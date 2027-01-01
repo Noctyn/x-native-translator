@@ -652,6 +652,7 @@ test('built userscript bundle has valid header, CSS braces, and passes VM smoke 
     assert.equal(injectedCss.includes('article div[data-xt-view="translation"]'), true);
     assert.equal(injectedCss.includes(':root[data-xt-ui="xds"] article .xt-box'), true);
     assert.equal(injectedCss.includes(':root[data-xt-ui="xds"] .xt-panel'), true);
+    assert.equal(injectedCss.includes('@container xt-box (max-width: 310px)'), true);
 
     assert.equal(rootDataset.xtUi, 'classic');
     assert.equal(rootDataset.xtTheme, 'light');

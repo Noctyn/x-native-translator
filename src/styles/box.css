@@ -131,8 +131,10 @@ article div[data-xt-view="translation"],
     margin: 8px 0 4px;
     border: 1px solid transparent;
     background-color: transparent;
-    /* 布局隔离：时间线上成百上千个容器，内部变化不再牵连整页重排 */
+    /* 布局隔离 + 容器查询：时间线上成百上千个容器，内部变化不再牵连整页重排，同时支持按卡片宽度自适应顶栏 */
     contain: layout style;
+    container-type: inline-size;
+    container-name: xt-box;
     color: rgb(var(--xt-fg-rgb));
     font-family: var(--xt-ff, TwitterChirp, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif);
     text-align: left;
@@ -398,6 +400,33 @@ article div[data-xt-view="translation"],
 :is([data-testid="HoverCard"], [data-testid="hoverCardParent"], [data-base-ui-portal] [role="presentation"][data-side]) .xt-tools { display: none !important; }
 :is([data-testid="HoverCard"], [data-testid="hoverCardParent"], [data-base-ui-portal] [role="presentation"][data-side]) .xt-tabs { grid-template-columns: repeat(3, 33px) !important; }
 :is([data-testid="HoverCard"], [data-testid="hoverCardParent"], [data-base-ui-portal] [role="presentation"][data-side]) .xt-tab-ind { width: 33px !important; transform: translateX(calc(var(--xt-i, 0) * 33px)) !important; }
+
+/* 窄容器自适应 (大图弹窗侧栏 / 引用帖 / 悬浮名片 / 窄窗口)：隐藏被挤扁的语言胶囊，悬停时收起品牌名给工具按钮让位 */
+@container xt-box (max-width: 310px) {
+    .xt-lang { display: none; }
+    .xt-tabs { grid-template-columns: repeat(3, 33px); }
+    .xt-tab-ind { width: 33px; transform: translateX(calc(var(--xt-i, 0) * 33px)); }
+    .xt-brand-name {
+        max-width: 120px;
+        overflow: hidden;
+        transition: max-width .22s var(--xt-ease), opacity .18s ease, margin .22s var(--xt-ease);
+    }
+    .xt-box[data-state="done"]:hover .xt-brand-name,
+    .xt-box[data-state="done"]:focus-within .xt-brand-name {
+        max-width: 0;
+        opacity: 0;
+        margin-left: -5px;
+    }
+}
+@container xt-box (max-width: 220px) {
+    .xt-tools { display: none !important; }
+    .xt-box[data-state="done"]:hover .xt-brand-name,
+    .xt-box[data-state="done"]:focus-within .xt-brand-name {
+        max-width: 120px;
+        opacity: 1;
+        margin-left: 0;
+    }
+}
 
 .xt-retry-link {
     all: unset;
